@@ -40,6 +40,7 @@ private data class ClipTrack(val id: Int, val title: String, val kind: String, v
 
 
 private data class EffectDemo(val category: String, val name: String, val description: String, val tint: Color)
+private data class EmpurraProject(val number: Int, val name: String, val resolution: String, val quality: String, val fps: Int)
 
 private val effectDemos = listOf(
     EffectDemo("BLUR", "Gaussian Blur", "Softens detail and creates depth.", Color(0xFF8A9CCB)),
@@ -64,8 +65,150 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+
+@Composable
+private fun EmpurraHomeScreen(
+    projects: List<EmpurraProject>,
+    onCreateProject: (String, String, String, Int) -> Unit,
+    onOpenProject: (EmpurraProject) -> Unit
+) {
+    var selectedHomeTab by remember { mutableStateOf("ПРОЕКТЫ") }
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var projectName by remember { mutableStateOf("Новый проект") }
+    var resolution by remember { mutableStateOf("1080 × 1920") }
+    var quality by remember { mutableStateOf("Высокое") }
+    var fps by remember { mutableIntStateOf(60) }
+    MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
+        Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 18.dp, vertical = 22.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("✦", color = Color(0xFF9B35FF), fontSize = 34.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text("EMPURRA", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                    Text("MOBILE MOTION STUDIO", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
+                }
+            }
+            Spacer(Modifier.height(34.dp))
+            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(5.dp)) {
+                listOf("ПРОЕКТЫ", "ПРЕСЕТЫ").forEach { tab ->
+                    Box(Modifier.weight(1f).background(if (selectedHomeTab == tab) Panel2 else Color.Transparent, RoundedCornerShape(10.dp)).clickable { selectedHomeTab = tab }.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
+                        Text(tab, color = if (selectedHomeTab == tab) Color.White else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+            if (selectedHomeTab == "ПРОЕКТЫ") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("ВАШИ ПРОЕКТЫ", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${projects.size} PROJECTS", color = Muted, fontSize = 9.sp)
+                }
+                Spacer(Modifier.height(12.dp))
+                if (projects.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("✦", color = Accent, fontSize = 42.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text("Пока нет проектов", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Создай первый проект кнопкой ниже", color = Muted, fontSize = 11.sp)
+                        }
+                    }
+                } else {
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        items(projects, key = { it.number }) { project ->
+                            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).clickable { onOpenProject(project) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(48.dp).background(Panel2, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+                                    Text("%03d".format(project.number), color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(project.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text("${project.resolution} • ${project.fps} FPS • ${project.quality}", color = Muted, fontSize = 9.sp)
+                                }
+                                Text("›", color = Accent, fontSize = 25.sp)
+                            }
+                        }
+                    }
+                }
+                Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
+                    Button(onClick = { showCreateDialog = true }, modifier = Modifier.size(64.dp), shape = RoundedCornerShape(20.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent), contentPadding = PaddingValues(0.dp)) {
+                        Text("+", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Light)
+                    }
+                }
+            } else {
+                Text("ПРЕСЕТЫ", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Spacer(Modifier.height(12.dp))
+                Text("Библиотека готовых пресетов появится здесь.", color = Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(12.dp))
+                listOf("Глитчи", "Текст и типографика", "3D и частицы", "Цвет и свет", "Переходы").forEach { category ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Panel, RoundedCornerShape(10.dp)).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(category, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.weight(1f))
+                        Text("СКОРО", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+            }
+        }
+        if (showCreateDialog) {
+            AlertDialog(
+                onDismissRequest = { showCreateDialog = false },
+                containerColor = Panel,
+                title = { Text("Новый проект", color = Color.White) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(value = projectName, onValueChange = { projectName = it }, label = { Text("Название проекта") }, singleLine = true)
+                        Text("РАЗРЕШЕНИЕ", color = Muted, fontSize = 9.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            listOf("1080 × 1920", "1920 × 1080", "1080 × 1080").forEach { value ->
+                                FilterChip(selected = resolution == value, onClick = { resolution = value }, label = { Text(value, fontSize = 8.sp) })
+                            }
+                        }
+                        Text("КАЧЕСТВО", color = Muted, fontSize = 9.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            listOf("Стандарт", "Высокое", "Максимум").forEach { value ->
+                                FilterChip(selected = quality == value, onClick = { quality = value }, label = { Text(value, fontSize = 8.sp) })
+                            }
+                        }
+                        Text("FPS", color = Muted, fontSize = 9.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            listOf(24, 30, 60, 120).forEach { value ->
+                                FilterChip(selected = fps == value, onClick = { fps = value }, label = { Text(value.toString()) })
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { onCreateProject(projectName.ifBlank { "Проект" }, resolution, quality, fps); showCreateDialog = false }) { Text("Создать", color = Accent) } },
+                dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("Отмена", color = Muted) } }
+            )
+        }
+    }
+}
+
 @Composable
 private fun EmpurraEditor() {
+    var editorOpened by remember { mutableStateOf(false) }
+    var projectTitle by remember { mutableStateOf("PROJECT 001") }
+    val projects = remember { mutableStateListOf<EmpurraProject>() }
+    var nextProjectNumber by remember { mutableIntStateOf(1) }
+    var previewQualityIndex by remember { mutableIntStateOf(0) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    if (!editorOpened) {
+        EmpurraHomeScreen(
+            projects = projects,
+            onCreateProject = { name, resolution, quality, fps ->
+                val project = EmpurraProject(nextProjectNumber++, name, resolution, quality, fps)
+                projects.add(project)
+                projectTitle = "PROJECT %03d".format(project.number)
+                editorOpened = true
+            },
+            onOpenProject = { project ->
+                projectTitle = "PROJECT %03d".format(project.number)
+                editorOpened = true
+            }
+        )
+        return
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val tracks = remember { mutableStateListOf<ClipTrack>() }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
@@ -159,6 +302,15 @@ private fun EmpurraEditor() {
     }
 
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
+        if (showExportDialog) {
+            AlertDialog(
+                onDismissRequest = { showExportDialog = false },
+                containerColor = Panel,
+                title = { Text("Экспорт / Render", color = Color.White) },
+                text = { Text("Панель экспорта будет подключена к движку рендеринга на следующем этапе. Сейчас экспорт файла ещё не реализован.", color = Muted) },
+                confirmButton = { TextButton(onClick = { showExportDialog = false }) { Text("Понятно", color = Accent) } }
+            )
+        }
         Column(Modifier.fillMaxSize().background(Bg).padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -168,8 +320,11 @@ private fun EmpurraEditor() {
                 }
                 TextButton(onClick = { /* Undo history will be connected next */ }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("↶", color = Muted, fontSize = 22.sp) }
                 TextButton(onClick = { /* Redo history will be connected next */ }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("↷", color = Muted, fontSize = 22.sp) }
+                TextButton(onClick = { showExportDialog = true }, contentPadding = PaddingValues(horizontal = 5.dp)) {
+                    Text("EXPORT", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
                 TextButton(onClick = { importLauncher.launch(arrayOf("video/*", "audio/*")) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text("⇧", color = Accent, fontSize = 19.sp)
+                    Text("＋", color = Accent, fontSize = 19.sp)
                 }
             }
             Row(
@@ -189,7 +344,7 @@ private fun EmpurraEditor() {
             }
             Spacer(Modifier.height(5.dp))
             Box(
-                Modifier.fillMaxWidth().height(205.dp)
+                Modifier.fillMaxWidth().height(235.dp)
                     .background(Color(0xFF030408), RoundedCornerShape(12.dp))
                     .border(1.dp, Panel2, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
@@ -260,6 +415,14 @@ private fun EmpurraEditor() {
                     colors = ButtonDefaults.buttonColors(containerColor = Panel2),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
                 ) { Text("SPLIT", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                OutlinedButton(
+                    onClick = { previewQualityIndex = (previewQualityIndex + 1) % 4 },
+                    enabled = selectedUri != null,
+                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 5.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.65f))
+                ) {
+                    Text(listOf("FULL", "1/2", "1/4", "1/8")[previewQualityIndex], color = Accent, fontSize = 9.sp)
+                }
                 Button(
                     onClick = {
                         if (player.isPlaying) player.pause() else if (selectedUri != null) player.play()
@@ -517,7 +680,7 @@ private fun EmpurraEditor() {
             }
             Spacer(Modifier.height(3.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("PROJECT • Untitled", color = Muted, fontSize = 8.sp)
+                Text("PROJECT • $projectTitle", color = Muted, fontSize = 8.sp)
                 Text("MOBILE EDITOR", color = Color(0xFF55C6A0), fontSize = 8.sp)
             }
         }
