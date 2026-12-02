@@ -38,6 +38,25 @@ private val Muted = Color(0xFF8992A6)
 
 private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f)
 
+
+private data class EffectDemo(val category: String, val name: String, val description: String, val tint: Color)
+
+private val effectDemos = listOf(
+    EffectDemo("BLUR", "Gaussian Blur", "Softens detail and creates depth.", Color(0xFF8A9CCB)),
+    EffectDemo("COLOR & LIGHT", "Exposure", "Raises or lowers the image brightness.", Color(0xFFFFC46B)),
+    EffectDemo("DISTORTION", "Wave Warp", "Bends the image in a flowing wave.", Color(0xFF65D6D0)),
+    EffectDemo("MOVEMENT", "Camera Shake", "Adds controlled motion to the frame.", Color(0xFFB18AFF)),
+    EffectDemo("PROCEDURAL", "Fractal Noise", "Creates an evolving organic texture.", Color(0xFF9CA6B8)),
+    EffectDemo("GLOW & GRADIENTS", "Deep Glow", "Adds a soft luminous halo to highlights.", Color(0xFFFFD98A)),
+    EffectDemo("3D", "3D Parallax", "Separates a scene into depth layers.", Color(0xFF76A9FF)),
+    EffectDemo("TIME", "Time Echo", "Shows temporal trails from earlier frames.", Color(0xFFB58BFF)),
+    EffectDemo("MUSIC", "Beat Pulse", "Pulses a parameter in rhythm with audio.", Color(0xFFEB82C5)),
+    EffectDemo("PLUGINS", "Time Slice", "Offsets horizontal image slices over time.", Color(0xFF78D5A8)),
+    EffectDemo("OTHER", "Invert", "Inverts the image's color values.", Color(0xFFB8C0D4)),
+    EffectDemo("PREVIEW", "Safe Guides", "Displays framing and alignment guides.", Color(0xFF8CC7F0)),
+    EffectDemo("FREQUENT", "Deep Glow", "Quick access to a frequently used effect.", Color(0xFFFFD98A))
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +79,9 @@ private fun EmpurraEditor() {
     var selectedTrackId by remember { mutableIntStateOf(-1) }
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewVolume by remember { mutableFloatStateOf(1f) }
+    var showEffects by remember { mutableStateOf(false) }
+    var selectedEffectCategory by remember { mutableStateOf("BLUR") }
+    var selectedEffectName by remember { mutableStateOf<String?>(null) }
 
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
@@ -273,6 +295,66 @@ private fun EmpurraEditor() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("TIMELINE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.4.sp)
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = { showEffects = !showEffects }) {
+                    Text(if (showEffects) "CLOSE EFFECTS" else "✦ EFFECTS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (showEffects) {
+                Column(
+                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(9.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text("EFFECT LIBRARY  •  PREVIEW CATALOG", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        effectDemos.map { it.category }.distinct().forEach { category ->
+                            FilterChip(
+                                selected = selectedEffectCategory == category,
+                                onClick = { selectedEffectCategory = category },
+                                label = { Text(category, fontSize = 8.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+                    val demos = effectDemos.filter { it.category == selectedEffectCategory }
+                    demos.forEach { demo ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .background(Panel2, RoundedCornerShape(8.dp))
+                                .clickable { selectedEffectName = demo.name }
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Box(
+                                Modifier.size(54.dp, 38.dp)
+                                    .background(
+                                        androidx.compose.ui.graphics.Brush.linearGradient(
+                                            listOf(demo.tint.copy(alpha = 0.95f), Color(0xFF252A3B), demo.tint.copy(alpha = 0.35f))
+                                        ),
+                                        RoundedCornerShape(6.dp)
+                                    )
+                                    .border(1.dp, demo.tint.copy(alpha = 0.8f), RoundedCornerShape(6.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("✦", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(demo.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(demo.description, color = Muted, fontSize = 8.sp, maxLines = 2)
+                            }
+                            Text(if (selectedEffectName == demo.name) "SELECTED" else "DEMO", color = if (selectedEffectName == demo.name) Color(0xFF55C6A0) else Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text(
+                        if (selectedEffectName == null) "Choose an effect to inspect its style." else "$selectedEffectName selected • visual catalog only; render processing is not connected yet.",
+                        color = Muted, fontSize = 8.sp
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${tracks.size} MEDIA CLIPS", color = Muted, fontSize = 9.sp)
             }
             val layers = tracks.groupBy { it.layerId }.values.toList()
