@@ -39,10 +39,11 @@ TRACK_COLORS = {
 
 
 def make_label(text, size=12, color=TEXT, bold=False, **kwargs):
+    kwargs.setdefault("halign", "left")
+    kwargs.setdefault("valign", "middle")
     return Label(
         text=text, font_size=sp(size), color=color,
-        bold=bold, halign="left", valign="middle",
-        **kwargs
+        bold=bold, **kwargs
     )
 
 
