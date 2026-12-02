@@ -42,3 +42,6 @@ buildozer android debug
 ```
 
 The APK is written to `python_app/bin/`.
+
+
+Build configuration pins Python 3.12.10 and Kivy 2.3.2 for the stable python-for-android master toolchain.
