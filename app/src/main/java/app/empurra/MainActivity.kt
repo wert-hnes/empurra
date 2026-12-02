@@ -136,34 +136,35 @@ private fun EmpurraEditor() {
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
         Column(Modifier.fillMaxSize().background(Bg).padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) {
-                    Text("EMPURRA", color = Color.White, fontWeight = FontWeight.Black, fontSize = 21.sp, letterSpacing = 2.sp)
-                    Text("MOTION STUDIO  •  MEDIA ENGINE", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text("✦", color = Color(0xFF9B35FF), fontSize = 27.sp, fontWeight = FontWeight.Black)
+                    Spacer(Modifier.width(5.dp))
+                    Text("empurra", color = Color.White, fontWeight = FontWeight.Black, fontSize = 21.sp, letterSpacing = (-0.5).sp)
                 }
-                if (selectedTrackId != -1) {
-                    TextButton(onClick = {
-                        tracks.removeAll { it.id == selectedTrackId }
-                        player.stop()
-                        player.clearMediaItems()
-                        selectedTrackId = -1
-                        selectedUri = null
-                        selectedTitle = "No media imported"
-                        selectedKind = "VIDEO"
-                        playheadMs = 0L
-                        durationMs = 0L
-                        playing = false
-                    }) {
-                        Text("REMOVE", color = Color(0xFFFF7185), fontWeight = FontWeight.Bold)
-                    }
-                }
-                TextButton(onClick = { importLauncher.launch(arrayOf("video/*", "audio/*")) }) {
-                    Text("+ IMPORT", color = Accent, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { /* Undo history will be connected next */ }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("↶", color = Muted, fontSize = 22.sp) }
+                TextButton(onClick = { /* Redo history will be connected next */ }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("↷", color = Muted, fontSize = 22.sp) }
+                TextButton(onClick = { importLauncher.launch(arrayOf("video/*", "audio/*")) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("⇧", color = Accent, fontSize = 19.sp)
                 }
             }
-
-            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("Проект", "Слои", "Эффекты", "Анимация", "Текст", "Элементы").forEach { tab ->
+                    val active = (tab == "Эффекты" && showEffects) || (tab == "Проект" && !showEffects)
+                    TextButton(
+                        onClick = { if (tab == "Эффекты") showEffects = true else if (tab == "Проект") showEffects = false },
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
+                    ) {
+                        Text(tab, color = if (active) Accent else Muted, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
+            }
+            Spacer(Modifier.height(5.dp))
             Box(
-                Modifier.fillMaxWidth().weight(0.9f)
+                Modifier.fillMaxWidth().height(205.dp)
                     .background(Color(0xFF030408), RoundedCornerShape(12.dp))
                     .border(1.dp, Panel2, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
@@ -434,10 +435,55 @@ private fun EmpurraEditor() {
                     }
                 }
             }
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                listOf("＋\\nСлой", "☷\\nЭффекты", "⌁\\nКривая", "◴\\nСкорость", "][\\nРазделить", "▤\\nУдалить", "•••\\nЕщё").forEachIndexed { index, action ->
+                    Column(
+                        Modifier.width(72.dp).height(57.dp)
+                            .background(Panel, RoundedCornerShape(9.dp))
+                            .clickable {
+                                when (index) {
+                                    0 -> importLauncher.launch(arrayOf("video/*", "audio/*"))
+                                    1 -> showEffects = true
+                                    4 -> {
+                                        val current = tracks.firstOrNull { it.id == selectedTrackId }
+                                        if (current != null && durationMs > 200L) {
+                                            val idx = tracks.indexOfFirst { it.id == selectedTrackId }
+                                            val splitAt = current.inMs + player.currentPosition
+                                            val endAt = current.outMs ?: (current.inMs + durationMs)
+                                            if (splitAt > current.inMs + 100L && splitAt < endAt - 100L) {
+                                                tracks[idx] = current.copy(outMs = splitAt)
+                                                tracks.add(idx + 1, current.copy(id = nextId++, title = current.title + " • 2", inMs = splitAt))
+                                            }
+                                        }
+                                    }
+                                    5 -> if (selectedTrackId != -1) {
+                                        tracks.removeAll { it.id == selectedTrackId }
+                                        player.stop()
+                                        player.clearMediaItems()
+                                        selectedTrackId = -1
+                                        selectedUri = null
+                                        selectedTitle = "No media imported"
+                                        durationMs = 0L
+                                        playheadMs = 0L
+                                    }
+                                }
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(action.substringBefore("\\n"), color = Accent, fontSize = 17.sp)
+                        Text(action.substringAfter("\\n"), color = Color.White, fontSize = 9.sp, lineHeight = 10.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(3.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("PROJECT • Untitled", color = Muted, fontSize = 9.sp)
-                Text("MEDIA IMPORT + PLAYBACK", color = Color(0xFF55C6A0), fontSize = 9.sp)
+                Text("PROJECT • Untitled", color = Muted, fontSize = 8.sp)
+                Text("MOBILE EDITOR", color = Color(0xFF55C6A0), fontSize = 8.sp)
             }
         }
     }
