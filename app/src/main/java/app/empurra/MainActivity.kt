@@ -191,8 +191,6 @@ private fun EmpurraEditor() {
     var projectTitle by remember { mutableStateOf("PROJECT 001") }
     val projects = remember { mutableStateListOf<EmpurraProject>() }
     var nextProjectNumber by remember { mutableIntStateOf(1) }
-    var previewQualityIndex by remember { mutableIntStateOf(0) }
-    var showExportDialog by remember { mutableStateOf(false) }
     if (!editorOpened) {
         EmpurraHomeScreen(
             projects = projects,
@@ -207,8 +205,13 @@ private fun EmpurraEditor() {
                 editorOpened = true
             }
         )
-        return
+    } else {
+        EmpurraEditorScreen(projectTitle = projectTitle)
     }
+}
+
+@Composable
+private fun EmpurraEditorScreen(projectTitle: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val tracks = remember { mutableStateListOf<ClipTrack>() }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
