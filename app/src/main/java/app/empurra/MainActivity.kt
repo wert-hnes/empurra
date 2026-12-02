@@ -57,6 +57,8 @@ private fun EmpurraEditor() {
     var durationMs by remember { mutableLongStateOf(0L) }
     var nextId by remember { mutableIntStateOf(1) }
     var selectedTrackId by remember { mutableIntStateOf(-1) }
+    var playbackSpeed by remember { mutableFloatStateOf(1f) }
+    var previewVolume by remember { mutableFloatStateOf(1f) }
 
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
@@ -188,6 +190,49 @@ private fun EmpurraEditor() {
                     contentPadding = PaddingValues(horizontal = 26.dp, vertical = 5.dp)
                 ) { Text(if (playing) "Ⅱ" else "▶", color = Color.White) }
                 TextButton(onClick = { player.seekTo((player.currentPosition + 5000L).coerceAtMost(durationMs)) }, enabled = selectedUri != null) { Text("+5s", color = Muted) }
+            }
+
+            Row(
+                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("SPEED", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        Text("%.2fx".format(playbackSpeed), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Slider(
+                        value = playbackSpeed,
+                        onValueChange = {
+                            playbackSpeed = it
+                            player.setPlaybackSpeed(it)
+                        },
+                        valueRange = 0.25f..2f,
+                        enabled = selectedUri != null,
+                        colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
+                        modifier = Modifier.height(26.dp)
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("VOLUME", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        Text((previewVolume * 100).toInt().toString() + "%", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Slider(
+                        value = previewVolume,
+                        onValueChange = {
+                            previewVolume = it
+                            player.volume = it
+                        },
+                        valueRange = 0f..1f,
+                        enabled = selectedUri != null,
+                        colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
+                        modifier = Modifier.height(26.dp)
+                    )
+                }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
