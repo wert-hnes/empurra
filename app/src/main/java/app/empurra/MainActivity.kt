@@ -111,6 +111,22 @@ private fun EmpurraEditor() {
                     Text("EMPURRA", color = Color.White, fontWeight = FontWeight.Black, fontSize = 21.sp, letterSpacing = 2.sp)
                     Text("MOTION STUDIO  •  MEDIA ENGINE", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
                 }
+                if (selectedTrackId != -1) {
+                    TextButton(onClick = {
+                        tracks.removeAll { it.id == selectedTrackId }
+                        player.stop()
+                        player.clearMediaItems()
+                        selectedTrackId = -1
+                        selectedUri = null
+                        selectedTitle = "No media imported"
+                        selectedKind = "VIDEO"
+                        playheadMs = 0L
+                        durationMs = 0L
+                        playing = false
+                    }) {
+                        Text("REMOVE", color = Color(0xFFFF7185), fontWeight = FontWeight.Bold)
+                    }
+                }
                 TextButton(onClick = { importLauncher.launch(arrayOf("video/*", "audio/*")) }) {
                     Text("+ IMPORT", color = Accent, fontWeight = FontWeight.Bold)
                 }
