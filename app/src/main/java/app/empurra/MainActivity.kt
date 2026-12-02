@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,6 +56,7 @@ private fun EmpurraEditor() {
     var playheadMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var nextId by remember { mutableIntStateOf(1) }
+    var selectedTrackId by remember { mutableIntStateOf(-1) }
 
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
@@ -80,7 +82,9 @@ private fun EmpurraEditor() {
             val kind = if (mime.startsWith("audio/")) "AUDIO" else "VIDEO"
             val name = uri.lastPathSegment?.substringAfterLast('/')?.take(28) ?: "Imported media"
             val tint = if (kind == "AUDIO") Color(0xFF9B78FF) else Color(0xFF65A7E8)
-            tracks.add(ClipTrack(nextId++, name, kind, uri, tint))
+            val newTrack = ClipTrack(nextId++, name, kind, uri, tint)
+            tracks.add(newTrack)
+            selectedTrackId = newTrack.id
             selectedUri = uri
             selectedTitle = name
             selectedKind = kind
@@ -178,7 +182,24 @@ private fun EmpurraEditor() {
             Row(Modifier.fillMaxWidth().weight(1.1f)) {
                 LazyColumn(Modifier.width(88.dp).background(Panel, RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp))) {
                     items(tracks, key = { it.id }) { track ->
-                        Column(Modifier.fillMaxWidth().height(58.dp).background(Panel).padding(horizontal = 7.dp), verticalArrangement = Arrangement.Center) {
+                        Column(
+                            Modifier.fillMaxWidth().height(58.dp)
+                                .background(if (track.id == selectedTrackId) Panel2 else Panel)
+                                .clickable {
+                                    selectedTrackId = track.id
+                                    selectedUri = track.uri
+                                    selectedTitle = track.title
+                                    selectedKind = track.kind
+                                    playheadMs = 0L
+                                    durationMs = 0L
+                                    player.setMediaItem(MediaItem.fromUri(track.uri))
+                                    player.prepare()
+                                    player.playWhenReady = false
+                                    playing = false
+                                }
+                                .padding(horizontal = 7.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
                             Text(track.kind, color = track.color, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                             Text(track.title, color = Color.White, fontSize = 9.sp, maxLines = 2)
                         }
@@ -193,11 +214,26 @@ private fun EmpurraEditor() {
                         .horizontalScroll(rememberScrollState())
                 ) {
                     tracks.forEach { track ->
-                        Box(Modifier.width(480.dp).height(58.dp).padding(horizontal = 5.dp, vertical = 7.dp)) {
+                        Box(
+                            Modifier.width(480.dp).height(58.dp)
+                                .clickable {
+                                    selectedTrackId = track.id
+                                    selectedUri = track.uri
+                                    selectedTitle = track.title
+                                    selectedKind = track.kind
+                                    playheadMs = 0L
+                                    durationMs = 0L
+                                    player.setMediaItem(MediaItem.fromUri(track.uri))
+                                    player.prepare()
+                                    player.playWhenReady = false
+                                    playing = false
+                                }
+                                .padding(horizontal = 5.dp, vertical = 7.dp)
+                        ) {
                             Box(
                                 Modifier.fillMaxHeight().fillMaxWidth(0.82f)
-                                    .background(track.color.copy(alpha = 0.24f), RoundedCornerShape(5.dp))
-                                    .border(1.dp, track.color.copy(alpha = 0.8f), RoundedCornerShape(5.dp))
+                                    .background(track.color.copy(alpha = if (track.id == selectedTrackId) 0.42f else 0.24f), RoundedCornerShape(5.dp))
+                                    .border(if (track.id == selectedTrackId) 2.dp else 1.dp, track.color.copy(alpha = 0.95f), RoundedCornerShape(5.dp))
                                     .padding(horizontal = 8.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) { Text(track.title, color = Color.White, fontSize = 9.sp, maxLines = 1) }
