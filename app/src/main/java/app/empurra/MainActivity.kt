@@ -36,7 +36,7 @@ private val Panel2 = Color(0xFF1C2332)
 private val Accent = Color(0xFF9B78FF)
 private val Muted = Color(0xFF8992A6)
 
-private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color)
+private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,7 +90,7 @@ private fun EmpurraEditor() {
             selectedUri = uri
             selectedTitle = name
             selectedKind = kind
-            player.setMediaItem(MediaItem.fromUri(uri))
+            player.setMediaItem(buildMediaItem(newTrack))
             player.prepare()
             player.playWhenReady = false
             playing = false
@@ -183,6 +183,32 @@ private fun EmpurraEditor() {
                 TextButton(onClick = { player.seekTo((player.currentPosition - 5000L).coerceAtLeast(0L)) }, enabled = selectedUri != null) { Text("−5s", color = Muted) }
                 Button(
                     onClick = {
+                        val index = tracks.indexOfFirst { it.id == selectedTrackId }
+                        if (index >= 0 && durationMs > 0L) {
+                            val current = tracks[index]
+                            val splitAt = current.inMs + player.currentPosition
+                            val clipEnd = current.outMs ?: (current.inMs + durationMs)
+                            if (splitAt > current.inMs + 100L && splitAt < clipEnd - 100L) {
+                                val first = current.copy(outMs = splitAt)
+                                val second = current.copy(id = nextId++, title = current.title + " • 2", inMs = splitAt)
+                                tracks[index] = first
+                                tracks.add(index + 1, second)
+                                selectedTrackId = first.id
+                                player.setMediaItem(buildMediaItem(first))
+                                player.prepare()
+                                player.playWhenReady = false
+                                playheadMs = 0L
+                                durationMs = (splitAt - first.inMs).coerceAtLeast(0L)
+                                playing = false
+                            }
+                        }
+                    },
+                    enabled = selectedUri != null && durationMs > 200L,
+                    colors = ButtonDefaults.buttonColors(containerColor = Panel2),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
+                ) { Text("SPLIT", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = {
                         if (player.isPlaying) player.pause() else if (selectedUri != null) player.play()
                     },
                     enabled = selectedUri != null,
@@ -253,7 +279,7 @@ private fun EmpurraEditor() {
                                     selectedKind = track.kind
                                     playheadMs = 0L
                                     durationMs = 0L
-                                    player.setMediaItem(MediaItem.fromUri(track.uri))
+                                    player.setMediaItem(buildMediaItem(track))
                                     player.prepare()
                                     player.playWhenReady = false
                                     playing = false
@@ -309,6 +335,18 @@ private fun EmpurraEditor() {
             }
         }
     }
+}
+
+private fun buildMediaItem(track: ClipTrack): MediaItem {
+    if (track.inMs == 0L && track.outMs == null) return MediaItem.fromUri(track.uri)
+    val clipping = MediaItem.ClippingConfiguration.Builder()
+        .setStartPositionMs(track.inMs)
+        .apply { track.outMs?.let { setEndPositionMs(it) } }
+        .build()
+    return MediaItem.Builder()
+        .setUri(track.uri)
+        .setClippingConfiguration(clipping)
+        .build()
 }
 
 private fun formatTime(ms: Long): String {
