@@ -2,6 +2,11 @@ package app.empurra
 
 import android.net.Uri
 import android.os.Bundle
+import android.view.SurfaceView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.VideoSize
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -61,7 +66,22 @@ private val effectDemos = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enterImmersiveEditorMode()
         setContent { EmpurraEditor() }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enterImmersiveEditorMode()
+    }
+
+    private fun enterImmersiveEditorMode() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).let { controller ->
+            controller.hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
     }
 }
 
@@ -230,6 +250,8 @@ private fun EmpurraEditorScreen(projectTitle: String) {
     var selectedEffectName by remember { mutableStateOf<String?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
     var previewQualityIndex by remember { mutableIntStateOf(0) }
+    var sourceVideoWidth by remember { mutableIntStateOf(0) }
+    var sourceVideoHeight by remember { mutableIntStateOf(0) }
 
     var previewClips by remember { mutableStateOf<List<ClipTrack>>(emptyList()) }
 
@@ -237,6 +259,10 @@ private fun EmpurraEditorScreen(projectTitle: String) {
         ExoPlayer.Builder(context).build().apply {
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+                override fun onVideoSizeChanged(videoSize: VideoSize) {
+                    sourceVideoWidth = videoSize.width
+                    sourceVideoHeight = videoSize.height
+                }
                 override fun onPlaybackStateChanged(state: Int) {
                     if (state == Player.STATE_READY && previewClips.size <= 1) durationMs = duration.coerceAtLeast(0L)
                 }
@@ -316,12 +342,12 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                 confirmButton = { TextButton(onClick = { showExportDialog = false }) { Text("Понятно", color = Accent) } }
             )
         }
-        Column(Modifier.fillMaxSize().background(Bg).padding(10.dp)) {
+        Column(Modifier.fillMaxSize().background(Bg).padding(start = 7.dp, end = 7.dp, top = 3.dp, bottom = 3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Text("✦", color = Color(0xFF9B35FF), fontSize = 27.sp, fontWeight = FontWeight.Black)
                     Spacer(Modifier.width(5.dp))
-                    Text("empurra", color = Color.White, fontWeight = FontWeight.Black, fontSize = 21.sp, letterSpacing = (-0.5).sp)
+                    Text("empurra", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = (-0.5).sp)
                 }
                 TextButton(onClick = { /* Undo history will be connected next */ }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("↶", color = Muted, fontSize = 22.sp) }
                 TextButton(onClick = { /* Redo history will be connected next */ }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("↷", color = Muted, fontSize = 22.sp) }
@@ -349,7 +375,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
             }
             Spacer(Modifier.height(5.dp))
             Box(
-                Modifier.fillMaxWidth().height(235.dp)
+                Modifier.fillMaxWidth().height(205.dp)
                     .background(Color(0xFF030408), RoundedCornerShape(12.dp))
                     .border(1.dp, Panel2, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
@@ -363,7 +389,13 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                             }
                         },
-                        update = { it.player = player },
+                        update = { view ->
+                            view.player = player
+                            val divisor = listOf(1, 2, 4, 8)[previewQualityIndex]
+                            val width = (sourceVideoWidth / divisor).coerceAtLeast(1)
+                            val height = (sourceVideoHeight / divisor).coerceAtLeast(1)
+                            (view.videoSurfaceView as? SurfaceView)?.holder?.setFixedSize(width, height)
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -374,7 +406,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(3.dp))
             Text(selectedTitle, color = Color.White, fontSize = 11.sp, maxLines = 1)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(formatTime(playheadMs), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -461,7 +493,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                         valueRange = 0.25f..2f,
                         enabled = selectedUri != null,
                         colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
-                        modifier = Modifier.height(26.dp)
+                        modifier = Modifier.height(22.dp)
                     )
                 }
                 Column(Modifier.weight(1f)) {
