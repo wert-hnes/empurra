@@ -345,9 +345,9 @@ private fun EmpurraEditorScreen(projectTitle: String) {
         Column(Modifier.fillMaxSize().background(Bg).padding(start = 7.dp, end = 7.dp, top = 3.dp, bottom = 3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text("✦", color = Color(0xFF9B35FF), fontSize = 27.sp, fontWeight = FontWeight.Black)
-                    Spacer(Modifier.width(5.dp))
-                    Text("empurra", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = (-0.5).sp)
+                    Text("‹", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Light)
+                    Spacer(Modifier.width(9.dp))
+                    Text(projectTitle, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 }
                 TextButton(onClick = { /* Undo history will be connected next */ }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("↶", color = Muted, fontSize = 22.sp) }
                 TextButton(onClick = { /* Redo history will be connected next */ }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("↷", color = Muted, fontSize = 22.sp) }
@@ -358,24 +358,14 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                     Text("＋", color = Accent, fontSize = 19.sp)
                 }
             }
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                listOf("Проект", "Слои", "Эффекты", "Анимация", "Текст", "Элементы").forEach { tab ->
-                    val active = (tab == "Эффекты" && showEffects) || (tab == "Проект" && !showEffects)
-                    TextButton(
-                        onClick = { if (tab == "Эффекты") showEffects = true else if (tab == "Проект") showEffects = false },
-                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
-                    ) {
-                        Text(tab, color = if (active) Accent else Muted, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-                    }
-                }
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(projectTitle, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text("1080p  •  60 FPS", color = Muted, fontSize = 8.sp)
             }
             Spacer(Modifier.height(5.dp))
             Box(
-                Modifier.fillMaxWidth().height(205.dp)
+                Modifier.fillMaxWidth().height(230.dp)
                     .background(Color(0xFF030408), RoundedCornerShape(12.dp))
                     .border(1.dp, Panel2, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
@@ -519,7 +509,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("TIMELINE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.4.sp)
+                Text("00:00:00", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { showEffects = !showEffects }) {
                     Text(if (showEffects) "CLOSE EFFECTS" else "✦ EFFECTS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -589,7 +579,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                     items(layers, key = { layer -> layer.first().layerId }) { layer ->
                         val active = layer.any { it.id == selectedTrackId }
                         Column(
-                            Modifier.fillMaxWidth().height(58.dp)
+                            Modifier.fillMaxWidth().height(46.dp)
                                 .background(if (active) Panel2 else Panel)
                                 .clickable {
                                     val track = layer.first()
@@ -620,10 +610,10 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                         .horizontalScroll(rememberScrollState())
                 ) {
                     layers.forEach { layer ->
-                        Row(Modifier.height(58.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.height(46.dp), verticalAlignment = Alignment.CenterVertically) {
                             layer.forEach { track ->
                                 Box(
-                                    Modifier.width(220.dp).fillMaxHeight()
+                                    Modifier.width(190.dp).fillMaxHeight()
                                         .clickable {
                                             selectedTrackId = track.id
                                             selectedUri = track.uri
