@@ -1,0 +1,64 @@
+name: EMPURRA Python Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - python-kivy-foundation
+    paths:
+      - "python_app/**"
+      - ".github/workflows/empurra-python-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential git zip unzip \
+            libffi-dev libssl-dev libsqlite3-dev zlib1g-dev \
+            libncurses5-dev libncursesw5-dev cmake libtool autoconf automake
+
+      - name: Install Buildozer
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install buildozer "Cython==0.29.36"
+
+      - name: Check Python syntax
+        working-directory: python_app
+        run: python -m compileall -q .
+
+      - name: Build Android APK
+        working-directory: python_app
+        env:
+          BUILDOZER_WARN_ON_ROOT: "0"
+        run: buildozer -v android debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: EMPURRA-python-debug-apk
+          path: python_app/bin/*.apk
+          if-no-files-found: error
+          retention-days: 14
