@@ -1,8 +1,11 @@
 package app.empurra
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -19,13 +22,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.delay
 
 private val Bg = Color(0xFF090B12)
 private val Panel = Color(0xFF141824)
 private val Panel2 = Color(0xFF1C2332)
 private val Accent = Color(0xFF9B78FF)
 private val Muted = Color(0xFF8992A6)
-private data class Track(val id: Int, val name: String, val kind: String, val tint: Color)
+
+private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,87 +46,178 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun EmpurraEditor() {
-    val tracks = remember { mutableStateListOf(
-        Track(1, "Video 1", "VIDEO", Color(0xFF6D82D8)),
-        Track(2, "Text 1", "TEXT", Color(0xFFB36DE0)),
-        Track(3, "Audio 1", "AUDIO", Color(0xFF45B99A))
-    ) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tracks = remember { mutableStateListOf<ClipTrack>() }
+    var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedTitle by remember { mutableStateOf("No media imported") }
+    var selectedKind by remember { mutableStateOf("VIDEO") }
     var playing by remember { mutableStateOf(false) }
-    var nextId by remember { mutableIntStateOf(4) }
+    var playheadMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+    var nextId by remember { mutableIntStateOf(1) }
+
+    val player = remember {
+        ExoPlayer.Builder(context).build().apply {
+            addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_READY) durationMs = duration.coerceAtLeast(0L)
+                }
+            })
+        }
+    }
+
+    DisposableEffect(player) {
+        onDispose { player.release() }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            val mime = context.contentResolver.getType(uri) ?: ""
+            val kind = if (mime.startsWith("audio/")) "AUDIO" else "VIDEO"
+            val name = uri.lastPathSegment?.substringAfterLast('/')?.take(28) ?: "Imported media"
+            val tint = if (kind == "AUDIO") Color(0xFF9B78FF) else Color(0xFF65A7E8)
+            tracks.add(ClipTrack(nextId++, name, kind, uri, tint))
+            selectedUri = uri
+            selectedTitle = name
+            selectedKind = kind
+            player.setMediaItem(MediaItem.fromUri(uri))
+            player.prepare()
+            player.playWhenReady = false
+            playing = false
+            playheadMs = 0L
+        }
+    }
+
+    LaunchedEffect(player) {
+        while (true) {
+            if (player.isPlaying) playheadMs = player.currentPosition.coerceAtLeast(0L)
+            if (player.duration > 0L) durationMs = player.duration
+            delay(100L)
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
-        Column(Modifier.fillMaxSize().background(Bg).padding(12.dp)) {
+        Column(Modifier.fillMaxSize().background(Bg).padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
                     Text("EMPURRA", color = Color.White, fontWeight = FontWeight.Black, fontSize = 21.sp, letterSpacing = 2.sp)
-                    Text("MOTION STUDIO  •  0.1.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.4.sp)
+                    Text("MOTION STUDIO  •  MEDIA ENGINE", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
                 }
-                TextButton(onClick = {}) { Text("EXPORT", color = Accent, fontWeight = FontWeight.Bold) }
-                TextButton(onClick = {}) { Text("⋮", color = Color.White, fontSize = 20.sp) }
-            }
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth().weight(0.9f).background(Color(0xFF030408), RoundedCornerShape(14.dp)).border(1.dp, Panel2, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("EMPURRA", color = Color(0xFF34394B), fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 5.sp)
-                    Text("PREVIEW MONITOR", color = Color(0xFF535D73), fontSize = 9.sp, letterSpacing = 2.sp)
+                TextButton(onClick = { importLauncher.launch(arrayOf("video/*", "audio/*")) }) {
+                    Text("+ IMPORT", color = Accent, fontWeight = FontWeight.Bold)
                 }
-                Text("FIT", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp))
             }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text("00:00:00:00", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                Text("30 FPS  •  1080P", color = Muted, fontSize = 10.sp)
-            }
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = {}) { Text("↶", color = Muted, fontSize = 22.sp) }
-                Button(onClick = { playing = !playing }, colors = ButtonDefaults.buttonColors(containerColor = Accent), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 6.dp)) {
-                    Text(if (playing) "Ⅱ" else "▶", color = Color.White)
-                }
-                TextButton(onClick = {}) { Text("↷", color = Muted, fontSize = 22.sp) }
-                TextButton(onClick = {}) { Text("◇+", color = Accent) }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("TIMELINE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.5.sp)
-                Spacer(Modifier.weight(1f))
-                Text("＋ LAYER", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("VIDEO", "TEXT", "AUDIO", "FX").forEach { kind ->
-                    OutlinedButton(onClick = {
-                        val label = when (kind) { "VIDEO" -> "Video"; "TEXT" -> "Text"; "AUDIO" -> "Audio"; else -> "Effect" }
-                        val tint = when (kind) { "VIDEO" -> Color(0xFF6D82D8); "TEXT" -> Color(0xFFB36DE0); "AUDIO" -> Color(0xFF45B99A); else -> Color(0xFFE0A44D) }
-                        val count = tracks.count { it.kind == kind } + 1
-                        tracks.add(Track(nextId++, "$" + label + " " + count, kind, tint))
-                    }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 4.dp)) {
-                        Text(kind, fontSize = 9.sp, color = Color.White)
+
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().weight(0.9f)
+                    .background(Color(0xFF030408), RoundedCornerShape(12.dp))
+                    .border(1.dp, Panel2, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selectedUri != null && selectedKind == "VIDEO") {
+                    AndroidView(
+                        factory = { ctx ->
+                            PlayerView(ctx).apply {
+                                this.player = player
+                                useController = false
+                                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                            }
+                        },
+                        update = { it.player = player },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (selectedKind == "AUDIO" && selectedUri != null) "♫" else "EMPURRA", color = Color(0xFF454B60), fontSize = 30.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                        Text(if (selectedUri == null) "IMPORT VIDEO OR AUDIO TO BEGIN" else if (selectedKind == "AUDIO") "AUDIO LOADED" else "PREVIEW MONITOR", color = Color(0xFF707B91), fontSize = 9.sp, letterSpacing = 1.4.sp)
                     }
                 }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text(selectedTitle, color = Color.White, fontSize = 11.sp, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(formatTime(playheadMs), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text(formatTime(durationMs), color = Muted, fontSize = 11.sp)
+            }
+            Slider(
+                value = if (durationMs > 0L) (playheadMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
+                onValueChange = { fraction ->
+                    if (durationMs > 0L) {
+                        playheadMs = (durationMs * fraction).toLong()
+                        player.seekTo(playheadMs)
+                    }
+                },
+                enabled = durationMs > 0L,
+                colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent)
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { player.seekTo((player.currentPosition - 5000L).coerceAtLeast(0L)) }, enabled = selectedUri != null) { Text("−5s", color = Muted) }
+                Button(
+                    onClick = {
+                        if (player.isPlaying) player.pause() else if (selectedUri != null) player.play()
+                    },
+                    enabled = selectedUri != null,
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                    contentPadding = PaddingValues(horizontal = 26.dp, vertical = 5.dp)
+                ) { Text(if (playing) "Ⅱ" else "▶", color = Color.White) }
+                TextButton(onClick = { player.seekTo((player.currentPosition + 5000L).coerceAtMost(durationMs)) }, enabled = selectedUri != null) { Text("+5s", color = Muted) }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("TIMELINE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.4.sp)
+                Spacer(Modifier.weight(1f))
+                Text("${tracks.size} MEDIA CLIPS", color = Muted, fontSize = 9.sp)
             }
             Row(Modifier.fillMaxWidth().weight(1.1f)) {
-                LazyColumn(Modifier.width(104.dp).background(Panel, RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp))) {
+                LazyColumn(Modifier.width(88.dp).background(Panel, RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp))) {
                     items(tracks, key = { it.id }) { track ->
-                        Column(Modifier.fillMaxWidth().height(54.dp).background(Panel).padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center) {
-                            Text(track.kind, color = track.tint, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                            Text(track.name, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                        Column(Modifier.fillMaxWidth().height(58.dp).background(Panel).padding(horizontal = 7.dp), verticalArrangement = Arrangement.Center) {
+                            Text(track.kind, color = track.color, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(track.title, color = Color.White, fontSize = 9.sp, maxLines = 2)
                         }
                     }
+                    if (tracks.isEmpty()) item {
+                        Text("Import media", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(8.dp))
+                    }
                 }
-                Column(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF10141E), RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp)).horizontalScroll(rememberScrollState())) {
+                Column(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .background(Color(0xFF10141E), RoundedCornerShape(topEnd = 9.dp, bottomEnd = 9.dp))
+                        .horizontalScroll(rememberScrollState())
+                ) {
                     tracks.forEach { track ->
-                        Box(Modifier.width(460.dp).height(54.dp).padding(horizontal = 5.dp, vertical = 7.dp)) {
-                            Box(Modifier.fillMaxHeight().fillMaxWidth(0.68f).background(track.tint.copy(alpha = 0.28f), RoundedCornerShape(5.dp)).border(1.dp, track.tint.copy(alpha = 0.75f), RoundedCornerShape(5.dp)).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
-                                Text(track.name, color = Color.White, fontSize = 9.sp)
-                            }
+                        Box(Modifier.width(480.dp).height(58.dp).padding(horizontal = 5.dp, vertical = 7.dp)) {
+                            Box(
+                                Modifier.fillMaxHeight().fillMaxWidth(0.82f)
+                                    .background(track.color.copy(alpha = 0.24f), RoundedCornerShape(5.dp))
+                                    .border(1.dp, track.color.copy(alpha = 0.8f), RoundedCornerShape(5.dp))
+                                    .padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) { Text(track.title, color = Color.White, fontSize = 9.sp, maxLines = 1) }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(7.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("PROJECT  •  Untitled", color = Muted, fontSize = 9.sp)
-                Text("Editor foundation", color = Color(0xFF45B99A), fontSize = 9.sp)
+                Text("PROJECT • Untitled", color = Muted, fontSize = 9.sp)
+                Text("MEDIA IMPORT + PLAYBACK", color = Color(0xFF55C6A0), fontSize = 9.sp)
             }
         }
     }
+}
+
+private fun formatTime(ms: Long): String {
+    val total = (ms.coerceAtLeast(0L) / 1000L)
+    val minutes = total / 60L
+    val seconds = total % 60L
+    val centis = (ms.coerceAtLeast(0L) % 1000L) / 10L
+    return "%02d:%02d.%02d".format(minutes, seconds, centis)
 }
