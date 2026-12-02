@@ -260,7 +260,7 @@ private fun EmpurraEditor() {
                             previewVolume = it
                             val index = tracks.indexOfFirst { clip -> clip.id == selectedTrackId }
                             if (index >= 0) tracks[index] = tracks[index].copy(volume = it)
-                            player.volume = it)
+                            player.volume = it
                         },
                         valueRange = 0f..1f,
                         enabled = selectedUri != null,
