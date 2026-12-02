@@ -36,7 +36,7 @@ private val Panel2 = Color(0xFF1C2332)
 private val Accent = Color(0xFF9B78FF)
 private val Muted = Color(0xFF8992A6)
 
-private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null)
+private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,6 +56,7 @@ private fun EmpurraEditor() {
     var playheadMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var nextId by remember { mutableIntStateOf(1) }
+    var nextLayerId by remember { mutableIntStateOf(1) }
     var selectedTrackId by remember { mutableIntStateOf(-1) }
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewVolume by remember { mutableFloatStateOf(1f) }
@@ -84,13 +85,17 @@ private fun EmpurraEditor() {
             val kind = if (mime.startsWith("audio/")) "AUDIO" else "VIDEO"
             val name = uri.lastPathSegment?.substringAfterLast('/')?.take(28) ?: "Imported media"
             val tint = if (kind == "AUDIO") Color(0xFF9B78FF) else Color(0xFF65A7E8)
-            val newTrack = ClipTrack(nextId++, name, kind, uri, tint)
+            val newTrack = ClipTrack(nextId++, name, kind, uri, tint, layerId = nextLayerId++)
             tracks.add(newTrack)
             selectedTrackId = newTrack.id
             selectedUri = uri
             selectedTitle = name
             selectedKind = kind
             player.setMediaItem(buildMediaItem(newTrack))
+            player.setPlaybackSpeed(newTrack.speed)
+            player.volume = newTrack.volume
+            playbackSpeed = newTrack.speed
+            previewVolume = newTrack.volume
             player.prepare()
             player.playWhenReady = false
             playing = false
@@ -233,6 +238,8 @@ private fun EmpurraEditor() {
                         value = playbackSpeed,
                         onValueChange = {
                             playbackSpeed = it
+                            val index = tracks.indexOfFirst { clip -> clip.id == selectedTrackId }
+                            if (index >= 0) tracks[index] = tracks[index].copy(speed = it)
                             player.setPlaybackSpeed(it)
                         },
                         valueRange = 0.25f..2f,
@@ -251,7 +258,9 @@ private fun EmpurraEditor() {
                         value = previewVolume,
                         onValueChange = {
                             previewVolume = it
-                            player.volume = it
+                            val index = tracks.indexOfFirst { clip -> clip.id == selectedTrackId }
+                            if (index >= 0) tracks[index] = tracks[index].copy(volume = it)
+                            player.volume = it)
                         },
                         valueRange = 0f..1f,
                         enabled = selectedUri != null,
@@ -266,17 +275,24 @@ private fun EmpurraEditor() {
                 Spacer(Modifier.weight(1f))
                 Text("${tracks.size} MEDIA CLIPS", color = Muted, fontSize = 9.sp)
             }
+            val layers = tracks.groupBy { it.layerId }.values.toList()
             Row(Modifier.fillMaxWidth().weight(1.1f)) {
                 LazyColumn(Modifier.width(88.dp).background(Panel, RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp))) {
-                    items(tracks, key = { it.id }) { track ->
+                    items(layers, key = { layer -> layer.first().layerId }) { layer ->
+                        val active = layer.any { it.id == selectedTrackId }
                         Column(
                             Modifier.fillMaxWidth().height(58.dp)
-                                .background(if (track.id == selectedTrackId) Panel2 else Panel)
+                                .background(if (active) Panel2 else Panel)
                                 .clickable {
+                                    val track = layer.first()
                                     selectedTrackId = track.id
                                     selectedUri = track.uri
                                     selectedTitle = track.title
                                     selectedKind = track.kind
+                                    playbackSpeed = track.speed
+                                    previewVolume = track.volume
+                                    player.setPlaybackSpeed(track.speed)
+                                    player.volume = track.volume
                                     playheadMs = 0L
                                     durationMs = 0L
                                     player.setMediaItem(buildMediaItem(track))
@@ -287,11 +303,11 @@ private fun EmpurraEditor() {
                                 .padding(horizontal = 7.dp),
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Text(track.kind, color = track.color, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                            Text(track.title, color = Color.White, fontSize = 9.sp, maxLines = 2)
+                            Text("LAYER ${layer.first().layerId}", color = layer.first().color, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(layer.first().kind, color = Muted, fontSize = 9.sp, maxLines = 1)
                         }
                     }
-                    if (tracks.isEmpty()) item {
+                    if (layers.isEmpty()) item {
                         Text("Import media", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(8.dp))
                     }
                 }
@@ -300,30 +316,38 @@ private fun EmpurraEditor() {
                         .background(Color(0xFF10141E), RoundedCornerShape(topEnd = 9.dp, bottomEnd = 9.dp))
                         .horizontalScroll(rememberScrollState())
                 ) {
-                    tracks.forEach { track ->
-                        Box(
-                            Modifier.width(480.dp).height(58.dp)
-                                .clickable {
-                                    selectedTrackId = track.id
-                                    selectedUri = track.uri
-                                    selectedTitle = track.title
-                                    selectedKind = track.kind
-                                    playheadMs = 0L
-                                    durationMs = 0L
-                                    player.setMediaItem(MediaItem.fromUri(track.uri))
-                                    player.prepare()
-                                    player.playWhenReady = false
-                                    playing = false
+                    layers.forEach { layer ->
+                        Row(Modifier.height(58.dp), verticalAlignment = Alignment.CenterVertically) {
+                            layer.forEach { track ->
+                                Box(
+                                    Modifier.width(220.dp).fillMaxHeight()
+                                        .clickable {
+                                            selectedTrackId = track.id
+                                            selectedUri = track.uri
+                                            selectedTitle = track.title
+                                            selectedKind = track.kind
+                                            playbackSpeed = track.speed
+                                            previewVolume = track.volume
+                                            player.setPlaybackSpeed(track.speed)
+                                            player.volume = track.volume
+                                            playheadMs = 0L
+                                            durationMs = 0L
+                                            player.setMediaItem(buildMediaItem(track))
+                                            player.prepare()
+                                            player.playWhenReady = false
+                                            playing = false
+                                        }
+                                        .padding(horizontal = 3.dp, vertical = 7.dp)
+                                ) {
+                                    Box(
+                                        Modifier.fillMaxSize()
+                                            .background(track.color.copy(alpha = if (track.id == selectedTrackId) 0.42f else 0.24f), RoundedCornerShape(5.dp))
+                                            .border(if (track.id == selectedTrackId) 2.dp else 1.dp, track.color.copy(alpha = 0.95f), RoundedCornerShape(5.dp))
+                                            .padding(horizontal = 8.dp),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) { Text(track.title, color = Color.White, fontSize = 9.sp, maxLines = 1) }
                                 }
-                                .padding(horizontal = 5.dp, vertical = 7.dp)
-                        ) {
-                            Box(
-                                Modifier.fillMaxHeight().fillMaxWidth(0.82f)
-                                    .background(track.color.copy(alpha = if (track.id == selectedTrackId) 0.42f else 0.24f), RoundedCornerShape(5.dp))
-                                    .border(if (track.id == selectedTrackId) 2.dp else 1.dp, track.color.copy(alpha = 0.95f), RoundedCornerShape(5.dp))
-                                    .padding(horizontal = 8.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) { Text(track.title, color = Color.White, fontSize = 9.sp, maxLines = 1) }
+                            }
                         }
                     }
                 }
