@@ -228,6 +228,8 @@ private fun EmpurraEditorScreen(projectTitle: String) {
     var showEffects by remember { mutableStateOf(false) }
     var selectedEffectCategory by remember { mutableStateOf("BLUR") }
     var selectedEffectName by remember { mutableStateOf<String?>(null) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var previewQualityIndex by remember { mutableIntStateOf(0) }
 
     var previewClips by remember { mutableStateOf<List<ClipTrack>>(emptyList()) }
 
