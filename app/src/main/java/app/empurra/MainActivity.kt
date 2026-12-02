@@ -83,15 +83,33 @@ private fun EmpurraEditor() {
     var selectedEffectCategory by remember { mutableStateOf("BLUR") }
     var selectedEffectName by remember { mutableStateOf<String?>(null) }
 
+    var previewClips by remember { mutableStateOf<List<ClipTrack>>(emptyList()) }
+
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
                 override fun onPlaybackStateChanged(state: Int) {
-                    if (state == Player.STATE_READY) durationMs = duration.coerceAtLeast(0L)
+                    if (state == Player.STATE_READY && previewClips.size <= 1) durationMs = duration.coerceAtLeast(0L)
                 }
             })
         }
+    }
+
+    fun loadLayerPreview(layerId: Int, startClipId: Int? = null) {
+        val layerClips = tracks.filter { it.layerId == layerId }.sortedBy { it.inMs }
+        if (layerClips.isEmpty()) return
+        val startIndex = startClipId?.let { id -> layerClips.indexOfFirst { it.id == id }.coerceAtLeast(0) } ?: 0
+        previewClips = layerClips
+        val knownDurations = layerClips.map { clip -> clip.outMs?.let { (it - clip.inMs).coerceAtLeast(0L) } }
+        durationMs = if (knownDurations.all { it != null }) knownDurations.sumOf { it ?: 0L } else 0L
+        playheadMs = knownDurations.take(startIndex).sumOf { it ?: 0L }
+        player.setMediaItems(layerClips.map { buildMediaItem(it) }, startIndex, 0L)
+        player.setPlaybackSpeed(layerClips[startIndex].speed)
+        player.volume = layerClips[startIndex].volume
+        player.prepare()
+        player.playWhenReady = false
+        playing = false
     }
 
     DisposableEffect(player) {
@@ -113,6 +131,7 @@ private fun EmpurraEditor() {
             selectedUri = uri
             selectedTitle = name
             selectedKind = kind
+            previewClips = listOf(newTrack)
             player.setMediaItem(buildMediaItem(newTrack))
             player.setPlaybackSpeed(newTrack.speed)
             player.volume = newTrack.volume
@@ -127,8 +146,14 @@ private fun EmpurraEditor() {
 
     LaunchedEffect(player) {
         while (true) {
-            if (player.isPlaying) playheadMs = player.currentPosition.coerceAtLeast(0L)
-            if (player.duration > 0L) durationMs = player.duration
+            if (player.isPlaying) {
+                val currentIndex = player.currentMediaItemIndex.coerceIn(0, (previewClips.size - 1).coerceAtLeast(0))
+                val elapsedBeforeCurrent = previewClips.take(currentIndex).sumOf { clip ->
+                    clip.outMs?.let { (it - clip.inMs).coerceAtLeast(0L) } ?: 0L
+                }
+                playheadMs = elapsedBeforeCurrent + player.currentPosition.coerceAtLeast(0L)
+            }
+            if (player.duration > 0L && previewClips.size <= 1) durationMs = player.duration
             delay(100L)
         }
     }
@@ -218,16 +243,16 @@ private fun EmpurraEditor() {
                             val clipEnd = current.outMs ?: (current.inMs + durationMs)
                             if (splitAt > current.inMs + 100L && splitAt < clipEnd - 100L) {
                                 val first = current.copy(outMs = splitAt)
-                                val second = current.copy(id = nextId++, title = current.title + " • 2", inMs = splitAt)
+                                val second = current.copy(id = nextId++, title = current.title + " • 2", inMs = splitAt, outMs = clipEnd)
                                 tracks[index] = first
                                 tracks.add(index + 1, second)
                                 selectedTrackId = first.id
-                                player.setMediaItem(buildMediaItem(first))
-                                player.prepare()
-                                player.playWhenReady = false
-                                playheadMs = 0L
-                                durationMs = (splitAt - first.inMs).coerceAtLeast(0L)
-                                playing = false
+                                selectedUri = first.uri
+                                selectedTitle = first.title
+                                selectedKind = first.kind
+                                playbackSpeed = first.speed
+                                previewVolume = first.volume
+                                loadLayerPreview(first.layerId, first.id)
                             }
                         }
                     },
@@ -376,12 +401,7 @@ private fun EmpurraEditor() {
                                     previewVolume = track.volume
                                     player.setPlaybackSpeed(track.speed)
                                     player.volume = track.volume
-                                    playheadMs = 0L
-                                    durationMs = 0L
-                                    player.setMediaItem(buildMediaItem(track))
-                                    player.prepare()
-                                    player.playWhenReady = false
-                                    playing = false
+                                    loadLayerPreview(track.layerId, track.id)
                                 }
                                 .padding(horizontal = 7.dp),
                             verticalArrangement = Arrangement.Center
@@ -413,12 +433,7 @@ private fun EmpurraEditor() {
                                             previewVolume = track.volume
                                             player.setPlaybackSpeed(track.speed)
                                             player.volume = track.volume
-                                            playheadMs = 0L
-                                            durationMs = 0L
-                                            player.setMediaItem(buildMediaItem(track))
-                                            player.prepare()
-                                            player.playWhenReady = false
-                                            playing = false
+                                            loadLayerPreview(track.layerId, track.id)
                                         }
                                         .padding(horizontal = 3.dp, vertical = 7.dp)
                                 ) {
@@ -455,20 +470,40 @@ private fun EmpurraEditor() {
                                             val splitAt = current.inMs + player.currentPosition
                                             val endAt = current.outMs ?: (current.inMs + durationMs)
                                             if (splitAt > current.inMs + 100L && splitAt < endAt - 100L) {
-                                                tracks[idx] = current.copy(outMs = splitAt)
-                                                tracks.add(idx + 1, current.copy(id = nextId++, title = current.title + " • 2", inMs = splitAt))
+                                                val first = current.copy(outMs = splitAt)
+                                                val second = current.copy(id = nextId++, title = current.title + " • 2", inMs = splitAt, outMs = endAt)
+                                                tracks[idx] = first
+                                                tracks.add(idx + 1, second)
+                                                selectedTrackId = first.id
+                                                selectedUri = first.uri
+                                                selectedTitle = first.title
+                                                selectedKind = first.kind
+                                                playbackSpeed = first.speed
+                                                previewVolume = first.volume
+                                                loadLayerPreview(first.layerId, first.id)
                                             }
                                         }
                                     }
                                     5 -> if (selectedTrackId != -1) {
+                                        val removedLayerId = tracks.firstOrNull { it.id == selectedTrackId }?.layerId
                                         tracks.removeAll { it.id == selectedTrackId }
-                                        player.stop()
+                                        if (removedLayerId != null && tracks.any { it.layerId == removedLayerId }) {
+                                            val remaining = tracks.first { it.layerId == removedLayerId }
+                                            selectedTrackId = remaining.id
+                                            selectedUri = remaining.uri
+                                            selectedTitle = remaining.title
+                                            selectedKind = remaining.kind
+                                            loadLayerPreview(remaining.layerId, remaining.id)
+                                        } else {
+                                            previewClips = emptyList()
+                                            player.stop()
                                         player.clearMediaItems()
                                         selectedTrackId = -1
                                         selectedUri = null
                                         selectedTitle = "No media imported"
                                         durationMs = 0L
                                         playheadMs = 0L
+                                        }
                                     }
                                 }
                             },
