@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -250,6 +252,8 @@ private fun EmpurraEditorScreen(projectTitle: String) {
     var selectedEffectName by remember { mutableStateOf<String?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
     var previewQualityIndex by remember { mutableIntStateOf(0) }
+    var previewHeight by remember { mutableStateOf(230.dp) }
+    val previewDensity = androidx.compose.ui.platform.LocalDensity.current
     var sourceVideoWidth by remember { mutableIntStateOf(0) }
     var sourceVideoHeight by remember { mutableIntStateOf(0) }
 
@@ -365,7 +369,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
             }
             Spacer(Modifier.height(5.dp))
             Box(
-                Modifier.fillMaxWidth().height(230.dp)
+                Modifier.fillMaxWidth().height(previewHeight)
                     .background(Color(0xFF030408), RoundedCornerShape(12.dp))
                     .border(1.dp, Panel2, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
@@ -396,6 +400,22 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                 }
             }
 
+            Box(
+                Modifier.fillMaxWidth().height(18.dp)
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            val delta = with(previewDensity) { dragAmount.y.toDp() }
+                            previewHeight = (previewHeight + delta).coerceIn(120.dp, 390.dp)
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.width(42.dp).height(4.dp)
+                        .background(Accent.copy(alpha = 0.75f), RoundedCornerShape(50))
+                )
+            }
             Spacer(Modifier.height(3.dp))
             Text(selectedTitle, color = Color.White, fontSize = 11.sp, maxLines = 1)
             Row(verticalAlignment = Alignment.CenterVertically) {
