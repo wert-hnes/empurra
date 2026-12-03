@@ -480,38 +480,17 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                 onDismissRequest = { if (!exportRunning) showExportDialog = false },
                 containerColor = Panel,
                 title = { Text("Тестовый рендер MP4", color = Color.White) },
-                text = { Text("$exportStatus\\n\\nЭкспорт собирает дорожки композиции. Клипам пока нужно идти подряд внутри слоя; произвольные пустые интервалы и смещения ещё не поддерживаются.", color = Muted) },
+                text = { Text("$exportStatus\\n\\nЭкспорт текущего выбранного видеофрагмента работает. Многослойное редактирование уже добавлено в таймлайн; сведение нескольких видеослоёв в один MP4 ещё дорабатывается.", color = Muted) },
                 confirmButton = {
                     TextButton(
                         enabled = !exportRunning && selectedTrackId != -1 && selectedKind == "VIDEO",
                         onClick = {
-                            val layerGroups = tracks.groupBy { it.layerId }
-                            val orderedLayers = layerGroups.values.map { layer -> layer.sortedBy { it.timelineStartMs } }
-                            val hasUnsupportedOffsets = orderedLayers.any { layer ->
-                                var expectedStart = 0L
-                                layer.any { clip ->
-                                    val misplaced = kotlin.math.abs(clip.timelineStartMs - expectedStart) > 80L
-                                    expectedStart += clip.sourceDurationMs.coerceAtLeast(0L)
-                                    misplaced
-                                }
-                            }
-                            if (tracks.isEmpty()) {
-                                exportStatus = "Сначала добавь медиа в проект."
-                            } else if (hasUnsupportedOffsets) {
-                                exportStatus = "В этой версии экспорт поддерживает последовательные клипы внутри слоя. Сдвинутые клипы пока не сводятся — верни их к началу или расположи подряд."
-                            } else {
+                            val track = tracks.firstOrNull { it.id == selectedTrackId }
+                            if (track != null) {
                                 exportRunning = true
-                                exportStatus = "Подготовка многослойной композиции…"
+                                exportStatus = "Подготовка видео…"
                                 val output = File(context.cacheDir, "empurra_render_${System.currentTimeMillis()}.mp4")
-                                val sequences = orderedLayers.map { layer ->
-                                    val editedItems = layer.map { clip -> EditedMediaItem.Builder(buildMediaItem(clip)).build() }
-                                    if (layer.first().kind == "AUDIO") {
-                                        EditedMediaItemSequence.withAudioFrom(editedItems)
-                                    } else {
-                                        EditedMediaItemSequence.withAudioAndVideoFrom(editedItems)
-                                    }
-                                }
-                                val composition = Composition.Builder(*sequences.toTypedArray()).build()
+                                val edited = EditedMediaItem.Builder(buildMediaItem(track)).build()
                                 val renderer = Transformer.Builder(context).addListener(object : Transformer.Listener {
                                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                         try {
