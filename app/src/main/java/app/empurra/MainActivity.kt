@@ -345,6 +345,37 @@ private fun EmpurraEditorScreen(projectTitle: String) {
     val undoHistory = remember { mutableStateListOf<List<ClipTrack>>() }
     val redoHistory = remember { mutableStateListOf<List<ClipTrack>>() }
 
+    val player = remember {
+        ExoPlayer.Builder(context).build().apply {
+            addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+                override fun onVideoSizeChanged(videoSize: VideoSize) {
+                    sourceVideoWidth = videoSize.width
+                    sourceVideoHeight = videoSize.height
+                }
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_READY && previewClips.size <= 1) durationMs = duration.coerceAtLeast(0L)
+                }
+            })
+        }
+    }
+
+    fun loadLayerPreview(layerId: Int, startClipId: Int? = null) {
+        val layerClips = tracks.filter { it.layerId == layerId }.sortedBy { it.inMs }
+        if (layerClips.isEmpty()) return
+        val startIndex = startClipId?.let { id -> layerClips.indexOfFirst { it.id == id }.coerceAtLeast(0) } ?: 0
+        previewClips = layerClips
+        val knownDurations = layerClips.map { clip -> clip.outMs?.let { (it - clip.inMs).coerceAtLeast(0L) } }
+        durationMs = if (knownDurations.all { it != null }) knownDurations.sumOf { it ?: 0L } else 0L
+        playheadMs = knownDurations.take(startIndex).sumOf { it ?: 0L }
+        player.setMediaItems(layerClips.map { buildMediaItem(it) }, startIndex, 0L)
+        player.setPlaybackSpeed(layerClips[startIndex].speed)
+        player.volume = layerClips[startIndex].volume
+        player.prepare()
+        player.playWhenReady = false
+        playing = false
+    }
+
     fun saveHistory() {
         undoHistory.add(tracks.toList())
         if (undoHistory.size > 50) undoHistory.removeAt(0)
@@ -389,37 +420,6 @@ private fun EmpurraEditorScreen(projectTitle: String) {
             val next = redoHistory.removeAt(redoHistory.lastIndex)
             restoreHistory(next)
         }
-    }
-
-    val player = remember {
-        ExoPlayer.Builder(context).build().apply {
-            addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-                override fun onVideoSizeChanged(videoSize: VideoSize) {
-                    sourceVideoWidth = videoSize.width
-                    sourceVideoHeight = videoSize.height
-                }
-                override fun onPlaybackStateChanged(state: Int) {
-                    if (state == Player.STATE_READY && previewClips.size <= 1) durationMs = duration.coerceAtLeast(0L)
-                }
-            })
-        }
-    }
-
-    fun loadLayerPreview(layerId: Int, startClipId: Int? = null) {
-        val layerClips = tracks.filter { it.layerId == layerId }.sortedBy { it.inMs }
-        if (layerClips.isEmpty()) return
-        val startIndex = startClipId?.let { id -> layerClips.indexOfFirst { it.id == id }.coerceAtLeast(0) } ?: 0
-        previewClips = layerClips
-        val knownDurations = layerClips.map { clip -> clip.outMs?.let { (it - clip.inMs).coerceAtLeast(0L) } }
-        durationMs = if (knownDurations.all { it != null }) knownDurations.sumOf { it ?: 0L } else 0L
-        playheadMs = knownDurations.take(startIndex).sumOf { it ?: 0L }
-        player.setMediaItems(layerClips.map { buildMediaItem(it) }, startIndex, 0L)
-        player.setPlaybackSpeed(layerClips[startIndex].speed)
-        player.volume = layerClips[startIndex].volume
-        player.prepare()
-        player.playWhenReady = false
-        playing = false
     }
 
     DisposableEffect(player) {
