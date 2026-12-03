@@ -518,7 +518,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                     }
                                 }).build()
                                 exportStatus = "Рендер выполняется…"
-                                renderer.start(composition, output.absolutePath)
+                                renderer.start(edited, output.absolutePath)
                             }
                         }
                     ) { Text(if (exportRunning) "Рендер…" else "Начать MP4", color = Accent) }
