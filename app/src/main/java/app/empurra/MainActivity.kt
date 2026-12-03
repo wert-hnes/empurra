@@ -3,6 +3,14 @@ package app.empurra
 import android.net.Uri
 import android.os.Bundle
 import android.view.SurfaceView
+import android.content.ContentValues
+import android.provider.MediaStore
+import java.io.File
+import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.ExportException
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -325,6 +333,8 @@ private fun EmpurraEditorScreen(projectTitle: String) {
     var selectedEffectCategory by remember { mutableStateOf("BLUR") }
     var selectedEffectName by remember { mutableStateOf<String?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var exportStatus by remember { mutableStateOf("Готов к экспорту") }
+    var exportRunning by remember { mutableStateOf(false) }
     var previewQualityIndex by remember { mutableIntStateOf(0) }
     var previewHeight by remember { mutableStateOf(230.dp) }
     val previewDensity = androidx.compose.ui.platform.LocalDensity.current
@@ -413,11 +423,53 @@ private fun EmpurraEditorScreen(projectTitle: String) {
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
         if (showExportDialog) {
             AlertDialog(
-                onDismissRequest = { showExportDialog = false },
+                onDismissRequest = { if (!exportRunning) showExportDialog = false },
                 containerColor = Panel,
-                title = { Text("Экспорт / Render", color = Color.White) },
-                text = { Text("Панель экспорта будет подключена к движку рендеринга на следующем этапе. Сейчас экспорт файла ещё не реализован.", color = Muted) },
-                confirmButton = { TextButton(onClick = { showExportDialog = false }) { Text("Понятно", color = Accent) } }
+                title = { Text("Тестовый рендер MP4", color = Color.White) },
+                text = { Text("$exportStatus\\n\\nПервая проверка движка: экспорт выбранного видеофрагмента без многослойного сведения. Это тестовый этап.", color = Muted) },
+                confirmButton = {
+                    TextButton(
+                        enabled = !exportRunning && selectedTrackId != -1 && selectedKind == "VIDEO",
+                        onClick = {
+                            val track = tracks.firstOrNull { it.id == selectedTrackId }
+                            if (track != null) {
+                                exportRunning = true
+                                exportStatus = "Подготовка видео…"
+                                val output = File(context.cacheDir, "empurra_render_${System.currentTimeMillis()}.mp4")
+                                val edited = EditedMediaItem.Builder(buildMediaItem(track)).build()
+                                val renderer = Transformer.Builder(context).addListener(object : Transformer.Listener {
+                                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                                        try {
+                                            val values = ContentValues().apply {
+                                                put(MediaStore.Video.Media.DISPLAY_NAME, "EMPURRA_${System.currentTimeMillis()}.mp4")
+                                                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                                                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/EMPURRA")
+                                            }
+                                            val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                                            if (uri != null) {
+                                                context.contentResolver.openOutputStream(uri)?.use { out -> output.inputStream().use { input -> input.copyTo(out) } }
+                                                exportStatus = "Готово! Видео сохранено в Movies/EMPURRA."
+                                            } else exportStatus = "Рендер завершён, но не удалось сохранить файл."
+                                        } catch (e: Exception) {
+                                            exportStatus = "Рендер готов, ошибка сохранения: ${e.message}"
+                                        } finally {
+                                            output.delete()
+                                            exportRunning = false
+                                        }
+                                    }
+                                    override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                                        exportStatus = "Ошибка рендера: ${exportException.message}"
+                                        exportRunning = false
+                                        output.delete()
+                                    }
+                                }).build()
+                                exportStatus = "Рендер выполняется…"
+                                renderer.start(edited, output.absolutePath)
+                            }
+                        }
+                    ) { Text(if (exportRunning) "Рендер…" else "Начать MP4", color = Accent) }
+                    TextButton(onClick = { if (!exportRunning) showExportDialog = false }) { Text("Закрыть", color = Muted) }
+                }
             )
         }
         Column(Modifier.fillMaxSize().background(Bg).padding(start = 7.dp, end = 7.dp, top = 3.dp, bottom = 3.dp)) {
