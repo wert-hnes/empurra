@@ -365,7 +365,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
     }
 
     fun loadLayerPreview(layerId: Int, startClipId: Int? = null) {
-        val layerClips = tracks.filter { it.layerId == layerId }.sortedBy { it.inMs }
+        val layerClips = tracks.filter { it.layerId == layerId }.sortedBy { it.timelineStartMs }
         if (layerClips.isEmpty()) return
         val startIndex = startClipId?.let { id -> layerClips.indexOfFirst { it.id == id }.coerceAtLeast(0) } ?: 0
         previewClips = layerClips
@@ -801,7 +801,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                 Text("${tracks.size} MEDIA CLIPS", color = Muted, fontSize = 9.sp)
             }
             val layers = tracks.groupBy { it.layerId }.values.toList()
-            val timelineDurationMs = tracks.maxOfOrNull { clip -> clip.timelineStartMs + clip.sourceDurationMs.coerceAtLeast(5_000L) } ?: 0L
+            val timelineDurationMs = tracks.maxOfOrNull { clip -> clip.timelineStartMs + (clip.sourceDurationMs.takeIf { it > 0L } ?: 5_000L) } ?: 0L
             val rulerStepMs = when {
                 timelineZoom >= 120f -> 500L
                 timelineZoom >= 60f -> 1_000L
@@ -869,7 +869,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                     layers.forEach { layer ->
                         Box(Modifier.width(timelineContentWidth).height(46.dp)) {
                             layer.forEach { track ->
-                                val clipDuration = track.sourceDurationMs.coerceAtLeast(5_000L)
+                                val clipDuration = track.sourceDurationMs.takeIf { it > 0L } ?: 5_000L
                                 val clipWidth = (clipDuration / 1_000f * timelineZoom).coerceAtLeast(54f).dp
                                 Box(
                                     Modifier.offset(x = (track.timelineStartMs / 1_000f * timelineZoom).dp)
