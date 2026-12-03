@@ -821,7 +821,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
             Row(Modifier.fillMaxWidth().weight(1.1f)) {
                 Column(Modifier.width(88.dp).fillMaxHeight().background(Panel, RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp))) {
                     Spacer(Modifier.height(25.dp))
-                    LazyColumn(Modifier.fillMaxHeight()) {
+                    LazyColumn(Modifier.weight(1f)) {
                     items(layers, key = { layer -> layer.first().layerId }) { layer ->
                         val active = layer.any { it.id == selectedTrackId }
                         Column(
