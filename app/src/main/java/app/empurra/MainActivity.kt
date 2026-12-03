@@ -9,6 +9,7 @@ import android.media.MediaMetadataRetriever
 import java.io.File
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.ExportException
@@ -479,17 +480,38 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                 onDismissRequest = { if (!exportRunning) showExportDialog = false },
                 containerColor = Panel,
                 title = { Text("Тестовый рендер MP4", color = Color.White) },
-                text = { Text("$exportStatus\\n\\nПервая проверка движка: экспорт выбранного видеофрагмента без многослойного сведения. Это тестовый этап.", color = Muted) },
+                text = { Text("$exportStatus\\n\\nЭкспорт собирает дорожки композиции. Клипам пока нужно идти подряд внутри слоя; произвольные пустые интервалы и смещения ещё не поддерживаются.", color = Muted) },
                 confirmButton = {
                     TextButton(
                         enabled = !exportRunning && selectedTrackId != -1 && selectedKind == "VIDEO",
                         onClick = {
-                            val track = tracks.firstOrNull { it.id == selectedTrackId }
-                            if (track != null) {
+                            val layerGroups = tracks.groupBy { it.layerId }
+                            val orderedLayers = layerGroups.values.map { layer -> layer.sortedBy { it.timelineStartMs } }
+                            val hasUnsupportedOffsets = orderedLayers.any { layer ->
+                                var expectedStart = 0L
+                                layer.any { clip ->
+                                    val misplaced = kotlin.math.abs(clip.timelineStartMs - expectedStart) > 80L
+                                    expectedStart += clip.sourceDurationMs.coerceAtLeast(0L)
+                                    misplaced
+                                }
+                            }
+                            if (tracks.isEmpty()) {
+                                exportStatus = "Сначала добавь медиа в проект."
+                            } else if (hasUnsupportedOffsets) {
+                                exportStatus = "В этой версии экспорт поддерживает последовательные клипы внутри слоя. Сдвинутые клипы пока не сводятся — верни их к началу или расположи подряд."
+                            } else {
                                 exportRunning = true
-                                exportStatus = "Подготовка видео…"
+                                exportStatus = "Подготовка многослойной композиции…"
                                 val output = File(context.cacheDir, "empurra_render_${System.currentTimeMillis()}.mp4")
-                                val edited = EditedMediaItem.Builder(buildMediaItem(track)).build()
+                                val sequences = orderedLayers.map { layer ->
+                                    val editedItems = layer.map { clip -> EditedMediaItem.Builder(buildMediaItem(clip)).build() }
+                                    if (layer.first().kind == "AUDIO") {
+                                        EditedMediaItemSequence.withAudioFrom(editedItems)
+                                    } else {
+                                        EditedMediaItemSequence.withAudioAndVideoFrom(editedItems)
+                                    }
+                                }
+                                val composition = Composition.Builder(*sequences.toTypedArray()).build()
                                 val renderer = Transformer.Builder(context).addListener(object : Transformer.Listener {
                                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                         try {
@@ -517,7 +539,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                     }
                                 }).build()
                                 exportStatus = "Рендер выполняется…"
-                                renderer.start(edited, output.absolutePath)
+                                renderer.start(composition, output.absolutePath)
                             }
                         }
                     ) { Text(if (exportRunning) "Рендер…" else "Начать MP4", color = Accent) }
@@ -797,7 +819,9 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                 TextButton(onClick = { timelineZoom = (timelineZoom * 1.25f).coerceAtMost(240f) }, contentPadding = PaddingValues(horizontal = 3.dp)) { Text("+", color = Accent, fontSize = 16.sp) }
             }
             Row(Modifier.fillMaxWidth().weight(1.1f)) {
-                LazyColumn(Modifier.width(88.dp).background(Panel, RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp))) {
+                Column(Modifier.width(88.dp).fillMaxHeight().background(Panel, RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp))) {
+                    Spacer(Modifier.height(25.dp))
+                    LazyColumn(Modifier.fillMaxHeight()) {
                     items(layers, key = { layer -> layer.first().layerId }) { layer ->
                         val active = layer.any { it.id == selectedTrackId }
                         Column(
@@ -825,6 +849,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                     if (layers.isEmpty()) item {
                         Text("Import media", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(8.dp))
                     }
+                    }
                 }
                 Column(
                     Modifier.weight(1f).fillMaxHeight()
@@ -835,7 +860,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                         repeat(tickCount) { tickIndex ->
                             val tickMs = tickIndex * rulerStepMs
                             val x = (tickMs / 1_000f * timelineZoom).dp
-                            Column(Modifier.offset(x = x).width(1.dp).fillMaxHeight()) {
+                            Box(Modifier.offset(x = x).width(58.dp).fillMaxHeight()) {
                                 Box(Modifier.width(1.dp).height(8.dp).background(Muted.copy(alpha = 0.75f)))
                                 Text("%02d:%02d".format(tickMs / 60_000L, (tickMs / 1_000L) % 60L), color = Muted, fontSize = 8.sp, maxLines = 1, modifier = Modifier.offset(x = 3.dp))
                             }
@@ -980,12 +1005,15 @@ private fun buildMediaItem(track: ClipTrack): MediaItem {
 }
 
 private fun readMediaDurationMs(context: android.content.Context, uri: Uri): Long {
+    val retriever = MediaMetadataRetriever()
     return try {
-        MediaMetadataRetriever().use { retriever ->
-            retriever.setDataSource(context, uri)
-            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
-        }
-    } catch (_: Exception) { 0L }
+        retriever.setDataSource(context, uri)
+        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+    } catch (_: Exception) {
+        0L
+    } finally {
+        try { retriever.release() } catch (_: Exception) { }
+    }
 }
 
 private fun formatTime(ms: Long): String {
