@@ -70,7 +70,7 @@ private val effectDemos = listOf(
     EffectDemo("TIME", "Time Echo", "Shows temporal trails from earlier frames.", Color(0xFFB58BFF)),
     EffectDemo("MUSIC", "Beat Pulse", "Pulses a parameter in rhythm with audio.", Color(0xFFEB82C5)),
     EffectDemo("PLUGINS", "Time Slice", "Offsets horizontal image slices over time.", Color(0xFF78D5A8)),
-    EffectDemo("OTHER", "Invert", "Inverts the image's color values.", Color(0xFFB8C0D4)),
+    EffectDemo("COLOR & LIGHT", "Gradient Map", "Maps image luminance to a customizable color gradient.", Color(0xFFB8C0D4)),
     EffectDemo("PREVIEW", "Safe Guides", "Displays framing and alignment guides.", Color(0xFF8CC7F0)),
     EffectDemo("FREQUENT", "Deep Glow", "Quick access to a frequently used effect.", Color(0xFFFFD98A))
 )
@@ -342,6 +342,54 @@ private fun EmpurraEditorScreen(projectTitle: String) {
     var sourceVideoHeight by remember { mutableIntStateOf(0) }
 
     var previewClips by remember { mutableStateOf<List<ClipTrack>>(emptyList()) }
+    val undoHistory = remember { mutableStateListOf<List<ClipTrack>>() }
+    val redoHistory = remember { mutableStateListOf<List<ClipTrack>>() }
+
+    fun saveHistory() {
+        undoHistory.add(tracks.toList())
+        if (undoHistory.size > 50) undoHistory.removeAt(0)
+        redoHistory.clear()
+    }
+
+    fun restoreHistory(snapshot: List<ClipTrack>) {
+        tracks.clear()
+        tracks.addAll(snapshot)
+        val selected = tracks.firstOrNull { it.id == selectedTrackId } ?: tracks.firstOrNull()
+        if (selected == null) {
+            selectedTrackId = -1
+            selectedUri = null
+            selectedTitle = "No media imported"
+            previewClips = emptyList()
+            player.stop()
+            player.clearMediaItems()
+            durationMs = 0L
+            playheadMs = 0L
+        } else {
+            selectedTrackId = selected.id
+            selectedUri = selected.uri
+            selectedTitle = selected.title
+            selectedKind = selected.kind
+            playbackSpeed = selected.speed
+            previewVolume = selected.volume
+            loadLayerPreview(selected.layerId, selected.id)
+        }
+    }
+
+    fun undo() {
+        if (undoHistory.isNotEmpty()) {
+            redoHistory.add(tracks.toList())
+            val previous = undoHistory.removeAt(undoHistory.lastIndex)
+            restoreHistory(previous)
+        }
+    }
+
+    fun redo() {
+        if (redoHistory.isNotEmpty()) {
+            undoHistory.add(tracks.toList())
+            val next = redoHistory.removeAt(redoHistory.lastIndex)
+            restoreHistory(next)
+        }
+    }
 
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
@@ -387,6 +435,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
             val kind = if (mime.startsWith("audio/")) "AUDIO" else "VIDEO"
             val name = uri.lastPathSegment?.substringAfterLast('/')?.take(28) ?: "Imported media"
             val tint = if (kind == "AUDIO") Color(0xFF9B78FF) else Color(0xFF65A7E8)
+            saveHistory()
             val newTrack = ClipTrack(nextId++, name, kind, uri, tint, layerId = nextLayerId++)
             tracks.add(newTrack)
             selectedTrackId = newTrack.id
@@ -479,8 +528,8 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                     Spacer(Modifier.width(9.dp))
                     Text(projectTitle, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 }
-                TextButton(onClick = { /* Undo history will be connected next */ }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("↶", color = Muted, fontSize = 22.sp) }
-                TextButton(onClick = { /* Redo history will be connected next */ }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("↷", color = Muted, fontSize = 22.sp) }
+                TextButton(onClick = { undo() }, enabled = undoHistory.isNotEmpty(), contentPadding = PaddingValues(horizontal = 5.dp)) { Text("↶", color = if (undoHistory.isNotEmpty()) Color.White else Muted, fontSize = 22.sp) }
+                TextButton(onClick = { redo() }, enabled = redoHistory.isNotEmpty(), contentPadding = PaddingValues(horizontal = 5.dp)) { Text("↷", color = if (redoHistory.isNotEmpty()) Color.White else Muted, fontSize = 22.sp) }
                 TextButton(onClick = { showExportDialog = true }, contentPadding = PaddingValues(horizontal = 5.dp)) {
                     Text("EXPORT", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
@@ -572,6 +621,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                             if (splitAt > current.inMs + 100L && splitAt < clipEnd - 100L) {
                                 val first = current.copy(outMs = splitAt)
                                 val second = current.copy(id = nextId++, title = current.title + " • 2", inMs = splitAt, outMs = clipEnd)
+                                saveHistory()
                                 tracks[index] = first
                                 tracks.add(index + 1, second)
                                 selectedTrackId = first.id
@@ -808,6 +858,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                             if (splitAt > current.inMs + 100L && splitAt < endAt - 100L) {
                                                 val first = current.copy(outMs = splitAt)
                                                 val second = current.copy(id = nextId++, title = current.title + " • 2", inMs = splitAt, outMs = endAt)
+                                                saveHistory()
                                                 tracks[idx] = first
                                                 tracks.add(idx + 1, second)
                                                 selectedTrackId = first.id
@@ -822,6 +873,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                     }
                                     5 -> if (selectedTrackId != -1) {
                                         val removedLayerId = tracks.firstOrNull { it.id == selectedTrackId }?.layerId
+                                        saveHistory()
                                         tracks.removeAll { it.id == selectedTrackId }
                                         if (removedLayerId != null && tracks.any { it.layerId == removedLayerId }) {
                                             val remaining = tracks.first { it.layerId == removedLayerId }
