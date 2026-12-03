@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.SurfaceView
 import android.content.ContentValues
 import android.provider.MediaStore
+import android.media.MediaMetadataRetriever
 import java.io.File
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.EditedMediaItem
@@ -53,7 +54,7 @@ private val Panel2 = Color(0xFF1C2332)
 private val Accent = Color(0xFF9B78FF)
 private val Muted = Color(0xFF8992A6)
 
-private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f)
+private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f, val timelineStartMs: Long = 0L, val sourceDurationMs: Long = 0L)
 
 
 private data class EffectDemo(val category: String, val name: String, val description: String, val tint: Color)
@@ -340,6 +341,8 @@ private fun EmpurraEditorScreen(projectTitle: String) {
     val previewDensity = androidx.compose.ui.platform.LocalDensity.current
     var sourceVideoWidth by remember { mutableIntStateOf(0) }
     var sourceVideoHeight by remember { mutableIntStateOf(0) }
+    var timelineZoom by remember { mutableFloatStateOf(72f) }
+    val timelineScrollState = rememberScrollState()
 
     var previewClips by remember { mutableStateOf<List<ClipTrack>>(emptyList()) }
     val undoHistory = remember { mutableStateListOf<List<ClipTrack>>() }
@@ -436,7 +439,8 @@ private fun EmpurraEditorScreen(projectTitle: String) {
             val name = uri.lastPathSegment?.substringAfterLast('/')?.take(28) ?: "Imported media"
             val tint = if (kind == "AUDIO") Color(0xFF9B78FF) else Color(0xFF65A7E8)
             saveHistory()
-            val newTrack = ClipTrack(nextId++, name, kind, uri, tint, layerId = nextLayerId++)
+            val sourceDuration = readMediaDurationMs(context, uri)
+            val newTrack = ClipTrack(nextId++, name, kind, uri, tint, layerId = nextLayerId++, sourceDurationMs = sourceDuration)
             tracks.add(newTrack)
             selectedTrackId = newTrack.id
             selectedUri = uri
@@ -619,8 +623,13 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                             val splitAt = current.inMs + player.currentPosition
                             val clipEnd = current.outMs ?: (current.inMs + durationMs)
                             if (splitAt > current.inMs + 100L && splitAt < clipEnd - 100L) {
-                                val first = current.copy(outMs = splitAt)
-                                val second = current.copy(id = nextId++, title = current.title + " • 2", inMs = splitAt, outMs = clipEnd)
+                                val firstDuration = (splitAt - current.inMs).coerceAtLeast(0L)
+
+                                val secondDuration = (clipEnd - splitAt).coerceAtLeast(0L)
+
+                                val first = current.copy(outMs = splitAt, sourceDurationMs = firstDuration)
+
+                                val second = current.copy(id = nextId++, title = current.title + " • 2", inMs = splitAt, outMs = clipEnd, timelineStartMs = current.timelineStartMs + firstDuration, sourceDurationMs = secondDuration)
                                 saveHistory()
                                 tracks[index] = first
                                 tracks.add(index + 1, second)
@@ -770,6 +779,23 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                 Text("${tracks.size} MEDIA CLIPS", color = Muted, fontSize = 9.sp)
             }
             val layers = tracks.groupBy { it.layerId }.values.toList()
+            val timelineDurationMs = tracks.maxOfOrNull { clip -> clip.timelineStartMs + clip.sourceDurationMs.coerceAtLeast(5_000L) } ?: 0L
+            val rulerStepMs = when {
+                timelineZoom >= 120f -> 500L
+                timelineZoom >= 60f -> 1_000L
+                timelineZoom >= 30f -> 2_000L
+                timelineZoom >= 15f -> 5_000L
+                else -> 10_000L
+            }
+            val tickCount = ((timelineDurationMs / rulerStepMs) + 2L).toInt().coerceIn(2, 500)
+            val timelineContentWidth = ((timelineDurationMs / 1_000f * timelineZoom) + 180f).coerceAtLeast(600f).dp
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${tracks.size} MEDIA CLIPS  •  ${layers.size} LAYERS", color = Muted, fontSize = 9.sp)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { timelineZoom = (timelineZoom / 1.25f).coerceAtLeast(12f) }, contentPadding = PaddingValues(horizontal = 3.dp)) { Text("−", color = Accent, fontSize = 16.sp) }
+                Text("${timelineZoom.toInt()} px/s", color = Muted, fontSize = 8.sp)
+                TextButton(onClick = { timelineZoom = (timelineZoom * 1.25f).coerceAtMost(240f) }, contentPadding = PaddingValues(horizontal = 3.dp)) { Text("+", color = Accent, fontSize = 16.sp) }
+            }
             Row(Modifier.fillMaxWidth().weight(1.1f)) {
                 LazyColumn(Modifier.width(88.dp).background(Panel, RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp))) {
                     items(layers, key = { layer -> layer.first().layerId }) { layer ->
@@ -803,13 +829,38 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                 Column(
                     Modifier.weight(1f).fillMaxHeight()
                         .background(Color(0xFF10141E), RoundedCornerShape(topEnd = 9.dp, bottomEnd = 9.dp))
-                        .horizontalScroll(rememberScrollState())
+                        .horizontalScroll(timelineScrollState)
                 ) {
+                    Box(Modifier.width(timelineContentWidth).height(25.dp)) {
+                        repeat(tickCount) { tickIndex ->
+                            val tickMs = tickIndex * rulerStepMs
+                            val x = (tickMs / 1_000f * timelineZoom).dp
+                            Column(Modifier.offset(x = x).width(1.dp).fillMaxHeight()) {
+                                Box(Modifier.width(1.dp).height(8.dp).background(Muted.copy(alpha = 0.75f)))
+                                Text("%02d:%02d".format(tickMs / 60_000L, (tickMs / 1_000L) % 60L), color = Muted, fontSize = 8.sp, maxLines = 1, modifier = Modifier.offset(x = 3.dp))
+                            }
+                        }
+                    }
                     layers.forEach { layer ->
-                        Row(Modifier.height(46.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(timelineContentWidth).height(46.dp)) {
                             layer.forEach { track ->
+                                val clipDuration = track.sourceDurationMs.coerceAtLeast(5_000L)
+                                val clipWidth = (clipDuration / 1_000f * timelineZoom).coerceAtLeast(54f).dp
                                 Box(
-                                    Modifier.width(190.dp).fillMaxHeight()
+                                    Modifier.offset(x = (track.timelineStartMs / 1_000f * timelineZoom).dp)
+                                        .width(clipWidth).fillMaxHeight()
+                                        .padding(horizontal = 2.dp, vertical = 7.dp)
+                                        .pointerInput(track.id, timelineZoom) {
+                                            detectDragGestures(
+                                                onDragStart = { saveHistory() },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    val deltaMs = (dragAmount.x / timelineZoom * 1_000f).toLong()
+                                                    val index = tracks.indexOfFirst { it.id == track.id }
+                                                    if (index >= 0) tracks[index] = tracks[index].copy(timelineStartMs = (tracks[index].timelineStartMs + deltaMs).coerceAtLeast(0L))
+                                                }
+                                            )
+                                        }
                                         .clickable {
                                             selectedTrackId = track.id
                                             selectedUri = track.uri
@@ -821,7 +872,6 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                             player.volume = track.volume
                                             loadLayerPreview(track.layerId, track.id)
                                         }
-                                        .padding(horizontal = 3.dp, vertical = 7.dp)
                                 ) {
                                     Box(
                                         Modifier.fillMaxSize()
@@ -856,8 +906,13 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                             val splitAt = current.inMs + player.currentPosition
                                             val endAt = current.outMs ?: (current.inMs + durationMs)
                                             if (splitAt > current.inMs + 100L && splitAt < endAt - 100L) {
-                                                val first = current.copy(outMs = splitAt)
-                                                val second = current.copy(id = nextId++, title = current.title + " • 2", inMs = splitAt, outMs = endAt)
+                                                val firstDuration = (splitAt - current.inMs).coerceAtLeast(0L)
+
+                                                val secondDuration = (endAt - splitAt).coerceAtLeast(0L)
+
+                                                val first = current.copy(outMs = splitAt, sourceDurationMs = firstDuration)
+
+                                                val second = current.copy(id = nextId++, title = current.title + " • 2", inMs = splitAt, outMs = endAt, timelineStartMs = current.timelineStartMs + firstDuration, sourceDurationMs = secondDuration)
                                                 saveHistory()
                                                 tracks[idx] = first
                                                 tracks.add(idx + 1, second)
@@ -922,6 +977,15 @@ private fun buildMediaItem(track: ClipTrack): MediaItem {
         .setUri(track.uri)
         .setClippingConfiguration(clipping)
         .build()
+}
+
+private fun readMediaDurationMs(context: android.content.Context, uri: Uri): Long {
+    return try {
+        MediaMetadataRetriever().use { retriever ->
+            retriever.setDataSource(context, uri)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        }
+    } catch (_: Exception) { 0L }
 }
 
 private fun formatTime(ms: Long): String {
