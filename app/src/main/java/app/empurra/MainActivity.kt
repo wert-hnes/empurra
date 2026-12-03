@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -47,7 +48,7 @@ private data class ClipTrack(val id: Int, val title: String, val kind: String, v
 
 
 private data class EffectDemo(val category: String, val name: String, val description: String, val tint: Color)
-private data class EmpurraProject(val number: Int, val name: String, val resolution: String, val quality: String, val fps: Int)
+private data class EmpurraProject(val number: Int, val name: String, val resolution: String, val quality: String, val fps: Int, val background: String = "Чёрный")
 
 private val effectDemos = listOf(
     EffectDemo("BLUR", "Gaussian Blur", "Softens detail and creates depth.", Color(0xFF8A9CCB)),
@@ -89,15 +90,36 @@ class MainActivity : ComponentActivity() {
 
 
 @Composable
+private fun SettingDropdown(label: String, expanded: Boolean, onExpandedChange: (Boolean) -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().background(Color(0xFF29292D), RoundedCornerShape(14.dp))
+                .clickable { onExpandedChange(true) }.padding(horizontal = 16.dp, vertical = 17.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text("⌄", color = Color.White, fontSize = 20.sp)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }, content = content)
+    }
+}
+
+@Composable
 private fun EmpurraHomeScreen(
     projects: List<EmpurraProject>,
-    onCreateProject: (String, String, String, Int) -> Unit,
+    onCreateProject: (String, String, String, Int, String) -> Unit,
     onOpenProject: (EmpurraProject) -> Unit
 ) {
     var selectedHomeTab by remember { mutableStateOf("ПРОЕКТЫ") }
     var showCreateDialog by remember { mutableStateOf(false) }
     var projectName by remember { mutableStateOf("Новый проект") }
-    var resolution by remember { mutableStateOf("1080 × 1920") }
+    var aspect by remember { mutableStateOf("9:16") }
+    var resolution by remember { mutableStateOf("1440 × 2560") }
+    var backgroundChoice by remember { mutableStateOf("Чёрный") }
+    var openResolutionMenu by remember { mutableStateOf(false) }
+    var openFpsMenu by remember { mutableStateOf(false) }
+    var openBackgroundMenu by remember { mutableStateOf(false) }
+    var customRatio by remember { mutableStateOf(false) }
     var quality by remember { mutableStateOf("Высокое") }
     var fps by remember { mutableIntStateOf(60) }
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
@@ -173,36 +195,87 @@ private fun EmpurraHomeScreen(
             }
         }
         if (showCreateDialog) {
-            AlertDialog(
-                onDismissRequest = { showCreateDialog = false },
-                containerColor = Panel,
-                title = { Text("Новый проект", color = Color.White) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(value = projectName, onValueChange = { projectName = it }, label = { Text("Название проекта") }, singleLine = true)
-                        Text("РАЗРЕШЕНИЕ", color = Muted, fontSize = 9.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            listOf("1080 × 1920", "1920 × 1080", "1080 × 1080").forEach { value ->
-                                FilterChip(selected = resolution == value, onClick = { resolution = value }, label = { Text(value, fontSize = 8.sp) })
+            Dialog(onDismissRequest = { showCreateDialog = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(max = 720.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    color = Color(0xFF1D1D20)
+                ) {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(Modifier.fillMaxWidth().background(Color(0xFF111114), RoundedCornerShape(14.dp)).padding(4.dp)) {
+                            Box(Modifier.weight(1f).background(Panel2, RoundedCornerShape(11.dp)).padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                                Text("Проект", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                            Box(Modifier.weight(1f).clickable { }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                                Text("Элемент", color = Muted, fontWeight = FontWeight.Bold)
                             }
                         }
-                        Text("КАЧЕСТВО", color = Muted, fontSize = 9.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            listOf("Стандарт", "Высокое", "Максимум").forEach { value ->
-                                FilterChip(selected = quality == value, onClick = { quality = value }, label = { Text(value, fontSize = 8.sp) })
+                        Row(Modifier.fillMaxWidth().background(Color(0xFF29292D), RoundedCornerShape(13.dp)).padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = projectName, onValueChange = { projectName = it },
+                                modifier = Modifier.weight(1f), singleLine = true,
+                                placeholder = { Text("Название проекта", color = Muted) },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                                    focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                                    cursorColor = Accent
+                                )
+                            )
+                            Text("×", color = Muted, fontSize = 25.sp, modifier = Modifier.clickable { projectName = "" }.padding(horizontal = 5.dp))
+                        }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            listOf("16:9", "9:16", "4:5", "1:1", "4:3", "Польз.").forEach { ratio ->
+                                val selected = if (ratio == "Польз.") customRatio else aspect == ratio && !customRatio
+                                Box(
+                                    Modifier.width(if (ratio == "9:16") 52.dp else 62.dp).height(if (ratio == "9:16") 78.dp else 58.dp)
+                                        .border(1.dp, if (selected) Color.White else Muted.copy(alpha = 0.55f), RoundedCornerShape(5.dp))
+                                        .clickable {
+                                            customRatio = ratio == "Польз."
+                                            if (ratio != "Польз.") {
+                                                aspect = ratio
+                                                resolution = when (ratio) {
+                                                    "16:9" -> "2560 × 1440"
+                                                    "9:16" -> "1440 × 2560"
+                                                    "4:5" -> "1440 × 1800"
+                                                    "1:1" -> "1440 × 1440"
+                                                    else -> "1920 × 1440"
+                                                }
+                                            }
+                                        }, contentAlignment = Alignment.Center
+                                ) { Text(if (ratio == "Польз.") "✎" else ratio, color = Color.White, fontSize = 11.sp) }
                             }
                         }
-                        Text("FPS", color = Muted, fontSize = 9.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            listOf(24, 30, 60, 120).forEach { value ->
-                                FilterChip(selected = fps == value, onClick = { fps = value }, label = { Text(value.toString()) })
+                        Text("Разрешение", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("Размер композиции  $resolution", color = Muted, fontSize = 11.sp)
+                        Box {
+                            SettingDropdown("1440p (QHD)", openResolutionMenu, { openResolutionMenu = it }) {
+                                DropdownMenuItem(text = { Text("720p (HD)") }, onClick = { resolution = when(aspect) { "16:9" -> "1280 × 720"; "9:16" -> "720 × 1280"; "4:5" -> "720 × 900"; "1:1" -> "720 × 720"; else -> "960 × 720" }; openResolutionMenu = false })
+                                DropdownMenuItem(text = { Text("1080p (FHD)") }, onClick = { resolution = when(aspect) { "16:9" -> "1920 × 1080"; "9:16" -> "1080 × 1920"; "4:5" -> "1080 × 1350"; "1:1" -> "1080 × 1080"; else -> "1440 × 1080" }; openResolutionMenu = false })
+                                DropdownMenuItem(text = { Text("1440p (QHD)") }, onClick = { resolution = when(aspect) { "16:9" -> "2560 × 1440"; "9:16" -> "1440 × 2560"; "4:5" -> "1440 × 1800"; "1:1" -> "1440 × 1440"; else -> "1920 × 1440" }; openResolutionMenu = false })
+                                DropdownMenuItem(text = { Text("2160p (4K)") }, onClick = { resolution = when(aspect) { "16:9" -> "3840 × 2160"; "9:16" -> "2160 × 3840"; "4:5" -> "2160 × 2700"; "1:1" -> "2160 × 2160"; else -> "2880 × 2160" }; openResolutionMenu = false })
                             }
                         }
+                        Text("Частота кадров", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Box {
+                            SettingDropdown("$fps fps", openFpsMenu, { openFpsMenu = it }) {
+                                listOf(24, 30, 60, 120).forEach { rate -> DropdownMenuItem(text = { Text("$rate fps") }, onClick = { fps = rate; openFpsMenu = false }) }
+                            }
+                        }
+                        Text("Фон", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Box {
+                            SettingDropdown("■   $backgroundChoice", openBackgroundMenu, { openBackgroundMenu = it }) {
+                                listOf("Чёрный", "Белый", "Прозрачный").forEach { bg -> DropdownMenuItem(text = { Text(bg) }, onClick = { backgroundChoice = bg; openBackgroundMenu = false }) }
+                            }
+                        }
+                        Button(
+                            onClick = { onCreateProject(projectName.ifBlank { "Проект" }, resolution, "QHD", fps, backgroundChoice); showCreateDialog = false },
+                            modifier = Modifier.fillMaxWidth().height(58.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD8D9FF))
+                        ) { Text("Создать проект", color = Color(0xFF101014), fontWeight = FontWeight.Black, fontSize = 16.sp) }
                     }
-                },
-                confirmButton = { TextButton(onClick = { onCreateProject(projectName.ifBlank { "Проект" }, resolution, quality, fps); showCreateDialog = false }) { Text("Создать", color = Accent) } },
-                dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("Отмена", color = Muted) } }
-            )
+                }
+            }
         }
     }
 }
@@ -216,8 +289,8 @@ private fun EmpurraEditor() {
     if (!editorOpened) {
         EmpurraHomeScreen(
             projects = projects,
-            onCreateProject = { name, resolution, quality, fps ->
-                val project = EmpurraProject(nextProjectNumber++, name, resolution, quality, fps)
+            onCreateProject = { name, resolution, quality, fps, background ->
+                val project = EmpurraProject(nextProjectNumber++, name, resolution, quality, fps, background)
                 projects.add(project)
                 projectTitle = "PROJECT %03d".format(project.number)
                 editorOpened = true
