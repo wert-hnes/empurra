@@ -332,6 +332,8 @@ private fun EmpurraEditorScreen(projectTitle: String) {
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewVolume by remember { mutableFloatStateOf(1f) }
     var showEffects by remember { mutableStateOf(false) }
+    var layerPanelOpen by remember { mutableStateOf(true) }
+    var layerSettingsTab by remember { mutableStateOf("Обзор") }
     var selectedEffectCategory by remember { mutableStateOf("BLUR") }
     var selectedEffectName by remember { mutableStateOf<String?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -667,115 +669,127 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                 TextButton(onClick = { player.seekTo((player.currentPosition + 5000L).coerceAtMost(durationMs)) }, enabled = selectedUri != null) { Text("+5s", color = Muted) }
             }
 
-            Row(
-                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("SPEED", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.weight(1f))
-                        Text("%.2fx".format(playbackSpeed), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            if (selectedTrackId != -1) {
+                val currentTrack = tracks.firstOrNull { it.id == selectedTrackId }
+                if (currentTrack != null) {
+                    Column(
+                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(currentTrack.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text("НАСТРОЙКИ СЛОЯ • ${currentTrack.kind}", color = Muted, fontSize = 8.sp)
+                            }
+                            TextButton(onClick = { layerPanelOpen = !layerPanelOpen }) {
+                                Text(if (layerPanelOpen) "СВЕРНУТЬ" else "ОТКРЫТЬ", color = Accent, fontSize = 9.sp)
+                            }
+                        }
+                        if (layerPanelOpen) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("Обзор", "Эффекты", "Звук", "Время", "Трансформация").forEach { tab ->
+                                    FilterChip(
+                                        selected = layerSettingsTab == tab,
+                                        onClick = { layerSettingsTab = tab },
+                                        label = { Text(tab, fontSize = 9.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = Accent.copy(alpha = 0.25f),
+                                            selectedLabelColor = Color.White
+                                        )
+                                    )
+                                }
+                            }
+                            when (layerSettingsTab) {
+                                "Обзор" -> {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        listOf("Эффекты" to "Эффекты и плагины", "Звук" to "Громкость и затухание", "Время" to "Скорость и Time Remap").forEach { item ->
+                                            Column(
+                                                Modifier.weight(1f).background(Panel2, RoundedCornerShape(9.dp))
+                                                    .clickable { layerSettingsTab = item.first }.padding(9.dp)
+                                            ) {
+                                                Text(item.first, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text(item.second, color = Muted, fontSize = 8.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                                "Эффекты" -> {
+                                    Text("БИБЛИОТЕКА ЭФФЕКТОВ", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        effectDemos.map { it.category }.distinct().forEach { category ->
+                                            FilterChip(
+                                                selected = selectedEffectCategory == category,
+                                                onClick = { selectedEffectCategory = category },
+                                                label = { Text(category, fontSize = 8.sp) }
+                                            )
+                                        }
+                                    }
+                                    effectDemos.filter { it.category == selectedEffectCategory }.forEach { demo ->
+                                        Row(
+                                            Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(8.dp))
+                                                .clickable { selectedEffectName = demo.name }.padding(9.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(demo.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                Text(demo.description, color = Muted, fontSize = 8.sp)
+                                            }
+                                            Text(if (selectedEffectName == demo.name) "ВЫБРАН" else "＋", color = Accent, fontSize = 10.sp)
+                                        }
+                                    }
+                                    Text("Пока это каталог интерфейса: выбранные эффекты ещё не обрабатывают изображение при просмотре или экспорте.", color = Muted, fontSize = 8.sp)
+                                }
+                                "Звук" -> {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("ГРОМКОСТЬ", color = Muted, fontSize = 9.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        Text("${(currentTrack.volume * 100).toInt()}%", color = Accent, fontSize = 10.sp)
+                                    }
+                                    Slider(
+                                        value = currentTrack.volume,
+                                        onValueChange = { value ->
+                                            val index = tracks.indexOfFirst { it.id == selectedTrackId }
+                                            if (index >= 0) tracks[index] = tracks[index].copy(volume = value)
+                                            previewVolume = value
+                                            player.volume = value
+                                        },
+                                        valueRange = 0f..1f,
+                                        colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent)
+                                    )
+                                    Text("Затухание и аудиоключи добавим отдельным этапом.", color = Muted, fontSize = 8.sp)
+                                }
+                                "Время" -> {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("СКОРОСТЬ / TIME REMAP", color = Muted, fontSize = 9.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        Text("${"%.2f".format(currentTrack.speed)}×", color = Accent, fontSize = 10.sp)
+                                    }
+                                    Slider(
+                                        value = currentTrack.speed,
+                                        onValueChange = { value ->
+                                            val index = tracks.indexOfFirst { it.id == selectedTrackId }
+                                            if (index >= 0) tracks[index] = tracks[index].copy(speed = value)
+                                            playbackSpeed = value
+                                            player.setPlaybackSpeed(value)
+                                        },
+                                        valueRange = 0.25f..2f,
+                                        colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent)
+                                    )
+                                    Text("Сейчас доступна постоянная скорость клипа. График Time Remap с ключевыми точками ещё не подключён.", color = Muted, fontSize = 8.sp)
+                                }
+                                "Трансформация" -> {
+                                    Text("Положение, масштаб, поворот и якорная точка", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Панель подготовлена по структуре редакторов; сами параметры трансформации ещё нужно подключить к предпросмотру и рендеру.", color = Muted, fontSize = 8.sp)
+                                }
+                            }
+                        }
                     }
-                    Slider(
-                        value = playbackSpeed,
-                        onValueChange = {
-                            playbackSpeed = it
-                            val index = tracks.indexOfFirst { clip -> clip.id == selectedTrackId }
-                            if (index >= 0) tracks[index] = tracks[index].copy(speed = it)
-                            player.setPlaybackSpeed(it)
-                        },
-                        valueRange = 0.25f..2f,
-                        enabled = selectedUri != null,
-                        colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
-                        modifier = Modifier.height(22.dp)
-                    )
-                }
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("VOLUME", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.weight(1f))
-                        Text((previewVolume * 100).toInt().toString() + "%", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Slider(
-                        value = previewVolume,
-                        onValueChange = {
-                            previewVolume = it
-                            val index = tracks.indexOfFirst { clip -> clip.id == selectedTrackId }
-                            if (index >= 0) tracks[index] = tracks[index].copy(volume = it)
-                            player.volume = it
-                        },
-                        valueRange = 0f..1f,
-                        enabled = selectedUri != null,
-                        colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
-                        modifier = Modifier.height(26.dp)
-                    )
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("00:00:00", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { showEffects = !showEffects }) {
-                    Text(if (showEffects) "CLOSE EFFECTS" else "✦ EFFECTS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            if (showEffects) {
-                Column(
-                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(9.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text("EFFECT LIBRARY  •  PREVIEW CATALOG", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        effectDemos.map { it.category }.distinct().forEach { category ->
-                            FilterChip(
-                                selected = selectedEffectCategory == category,
-                                onClick = { selectedEffectCategory = category },
-                                label = { Text(category, fontSize = 8.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Accent.copy(alpha = 0.22f),
-                                    selectedLabelColor = Color.White
-                                )
-                            )
-                        }
-                    }
-                    val demos = effectDemos.filter { it.category == selectedEffectCategory }
-                    demos.forEach { demo ->
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .background(Panel2, RoundedCornerShape(8.dp))
-                                .clickable { selectedEffectName = demo.name }
-                                .padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp)
-                        ) {
-                            Box(
-                                Modifier.size(54.dp, 38.dp)
-                                    .background(
-                                        androidx.compose.ui.graphics.Brush.linearGradient(
-                                            listOf(demo.tint.copy(alpha = 0.95f), Color(0xFF252A3B), demo.tint.copy(alpha = 0.35f))
-                                        ),
-                                        RoundedCornerShape(6.dp)
-                                    )
-                                    .border(1.dp, demo.tint.copy(alpha = 0.8f), RoundedCornerShape(6.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("✦", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text(demo.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Text(demo.description, color = Muted, fontSize = 8.sp, maxLines = 2)
-                            }
-                            Text(if (selectedEffectName == demo.name) "SELECTED" else "DEMO", color = if (selectedEffectName == demo.name) Color(0xFF55C6A0) else Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Text(
-                        if (selectedEffectName == null) "Choose an effect to inspect its style." else "$selectedEffectName selected • visual catalog only; render processing is not connected yet.",
-                        color = Muted, fontSize = 8.sp
-                    )
-                }
-            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${tracks.size} MEDIA CLIPS", color = Muted, fontSize = 9.sp)
             }
@@ -809,6 +823,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                 .clickable {
                                     val track = layer.first()
                                     selectedTrackId = track.id
+                                    layerPanelOpen = true
                                     selectedUri = track.uri
                                     selectedTitle = track.title
                                     selectedKind = track.kind
@@ -867,6 +882,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                         }
                                         .clickable {
                                             selectedTrackId = track.id
+                                            layerPanelOpen = true
                                             selectedUri = track.uri
                                             selectedTitle = track.title
                                             selectedKind = track.kind
