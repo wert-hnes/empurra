@@ -436,6 +436,14 @@ private fun EmpurraEditorScreen(projectTitle: String) {
         onDispose { player.release() }
     }
 
+    LaunchedEffect(selectedTrackId, tracks.firstOrNull { it.id == selectedTrackId }?.waveWarp) {
+        val active = tracks.firstOrNull { it.id == selectedTrackId }
+        val videoEffects = if (active != null && active.kind == "VIDEO" && active.waveWarp.enabled) {
+            listOf(WaveWarpEffect(active.waveWarp))
+        } else emptyList()
+        player.setVideoEffects(videoEffects)
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
