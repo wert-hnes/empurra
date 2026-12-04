@@ -55,7 +55,7 @@ private val Panel2 = Color(0xFF202024)
 private val Accent = Color(0xFFAA91F5)
 private val Muted = Color(0xFF85858F)
 
-private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f, val timelineStartMs: Long = 0L, val sourceDurationMs: Long = 0L, val timeRemap: List<RemapKeyframe> = emptyList())
+private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f, val timelineStartMs: Long = 0L, val sourceDurationMs: Long = 0L, val timeRemap: List<RemapKeyframe> = emptyList(), val waveWarp: WaveWarpSettings = WaveWarpSettings())
 
 
 private data class EffectDemo(val category: String, val name: String, val description: String, val tint: Color)
@@ -334,6 +334,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
     var showEffects by remember { mutableStateOf(false) }
     var layerPanelOpen by remember { mutableStateOf(true) }
     var showGraphEditor by remember { mutableStateOf(false) }
+    var showWaveWarpDialog by remember { mutableStateOf(false) }
     var layerSettingsTab by remember { mutableStateOf("Обзор") }
     var selectedEffectCategory by remember { mutableStateOf("BLUR") }
     var selectedEffectName by remember { mutableStateOf<String?>(null) }
@@ -500,7 +501,9 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                 exportRunning = true
                                 exportStatus = "Подготовка видео…"
                                 val output = File(context.cacheDir, "empurra_render_${System.currentTimeMillis()}.mp4")
-                                val edited = EditedMediaItem.Builder(buildMediaItem(track)).build()
+                                val edited = EditedMediaItem.Builder(buildMediaItem(track))
+                                    .setEffects(androidx.media3.transformer.Effects(emptyList(), if (track.waveWarp.enabled) listOf(WaveWarpEffect(track.waveWarp)) else emptyList()))
+                                    .build()
                                 val renderer = Transformer.Builder(context).addListener(object : Transformer.Listener {
                                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                         try {
@@ -535,6 +538,21 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                     TextButton(onClick = { if (!exportRunning) showExportDialog = false }) { Text("Закрыть", color = Muted) }
                 }
             )
+        }
+        if (showWaveWarpDialog) {
+            val waveTrack = tracks.firstOrNull { it.id == selectedTrackId }
+            if (waveTrack != null) {
+                WaveWarpDialog(
+                    initial = waveTrack.waveWarp,
+                    onDismiss = { showWaveWarpDialog = false },
+                    onApply = { updated ->
+                        saveHistory()
+                        val index = tracks.indexOfFirst { it.id == selectedTrackId }
+                        if (index >= 0) tracks[index] = tracks[index].copy(waveWarp = updated)
+                        showWaveWarpDialog = false
+                    }
+                )
+            }
         }
         if (showGraphEditor) {
             val graphTrack = tracks.firstOrNull { it.id == selectedTrackId }
@@ -749,7 +767,10 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                     effectDemos.filter { it.category == selectedEffectCategory }.forEach { demo ->
                                         Row(
                                             Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(8.dp))
-                                                .clickable { selectedEffectName = demo.name }.padding(9.dp),
+                                                .clickable {
+                                                    selectedEffectName = demo.name
+                                                    if (demo.name == "Wave Warp") showWaveWarpDialog = true
+                                                }.padding(9.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column(Modifier.weight(1f)) {
@@ -759,7 +780,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                             Text(if (selectedEffectName == demo.name) "ВЫБРАН" else "＋", color = Accent, fontSize = 10.sp)
                                         }
                                     }
-                                    Text("Пока это каталог интерфейса: выбранные эффекты ещё не обрабатывают изображение при просмотре или экспорте.", color = Muted, fontSize = 8.sp)
+                                    Text("Wave Warp обрабатывает выбранный видеоклип при экспорте. Остальные эффекты пока находятся в каталоге.", color = Muted, fontSize = 8.sp)
                                 }
                                 "Звук" -> {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
