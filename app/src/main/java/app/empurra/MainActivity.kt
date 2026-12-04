@@ -49,11 +49,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 
-private val Bg = Color(0xFF090B12)
-private val Panel = Color(0xFF141824)
-private val Panel2 = Color(0xFF1C2332)
-private val Accent = Color(0xFF9B78FF)
-private val Muted = Color(0xFF8992A6)
+private val Bg = Color(0xFF0B0B0D)
+private val Panel = Color(0xFF141416)
+private val Panel2 = Color(0xFF202024)
+private val Accent = Color(0xFFAA91F5)
+private val Muted = Color(0xFF85858F)
 
 private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f, val timelineStartMs: Long = 0L, val sourceDurationMs: Long = 0L, val timeRemap: List<RemapKeyframe> = emptyList())
 
@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
 private fun SettingDropdown(label: String, expanded: Boolean, onExpandedChange: (Boolean) -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().background(Color(0xFF29292D), RoundedCornerShape(14.dp))
+            Modifier.fillMaxWidth().background(Color(0xFF29292D), RoundedCornerShape(9.dp))
                 .clickable { onExpandedChange(true) }.padding(horizontal = 16.dp, vertical = 17.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -144,9 +144,9 @@ private fun EmpurraHomeScreen(
                 }
             }
             Spacer(Modifier.height(34.dp))
-            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(5.dp)) {
+            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp)).padding(5.dp)) {
                 listOf("ПРОЕКТЫ", "ПРЕСЕТЫ").forEach { tab ->
-                    Box(Modifier.weight(1f).background(if (selectedHomeTab == tab) Panel2 else Color.Transparent, RoundedCornerShape(10.dp)).clickable { selectedHomeTab = tab }.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.weight(1f).background(if (selectedHomeTab == tab) Panel2 else Color.Transparent, RoundedCornerShape(7.dp)).clickable { selectedHomeTab = tab }.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
                         Text(tab, color = if (selectedHomeTab == tab) Color.White else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
                 }
@@ -171,7 +171,7 @@ private fun EmpurraHomeScreen(
                 } else {
                     androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         items(projects, key = { it.number }) { project ->
-                            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).clickable { onOpenProject(project) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).clickable { onOpenProject(project) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(48.dp).background(Panel2, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
                                     Text("%03d".format(project.number), color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -196,7 +196,7 @@ private fun EmpurraHomeScreen(
                 Text("Библиотека готовых пресетов появится здесь.", color = Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
                 listOf("Глитчи", "Текст и типографика", "3D и частицы", "Цвет и свет", "Переходы").forEach { category ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Panel, RoundedCornerShape(10.dp)).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Panel, RoundedCornerShape(7.dp)).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(category, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.weight(1f))
                         Text("СКОРО", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
@@ -213,7 +213,7 @@ private fun EmpurraHomeScreen(
                     color = Color(0xFF1D1D20)
                 ) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(Modifier.fillMaxWidth().background(Color(0xFF111114), RoundedCornerShape(14.dp)).padding(4.dp)) {
+                        Row(Modifier.fillMaxWidth().background(Color(0xFF111114), RoundedCornerShape(9.dp)).padding(4.dp)) {
                             Box(Modifier.weight(1f).background(Panel2, RoundedCornerShape(11.dp)).padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
                                 Text("Проект", color = Color.White, fontWeight = FontWeight.Bold)
                             }
@@ -281,7 +281,7 @@ private fun EmpurraHomeScreen(
                         Button(
                             onClick = { onCreateProject(projectName.ifBlank { "Проект" }, resolution, "QHD", fps, backgroundChoice); showCreateDialog = false },
                             modifier = Modifier.fillMaxWidth().height(58.dp),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(9.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD8D9FF))
                         ) { Text("Создать проект", color = Color(0xFF101014), fontWeight = FontWeight.Black, fontSize = 16.sp) }
                     }
@@ -571,16 +571,10 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                     Text("＋", color = Accent, fontSize = 19.sp)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(projectTitle, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                Text("1080p  •  60 FPS", color = Muted, fontSize = 8.sp)
-            }
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(7.dp))
             Box(
                 Modifier.fillMaxWidth().height(previewHeight)
-                    .background(Color(0xFF030408), RoundedCornerShape(12.dp))
-                    .border(1.dp, Panel2, RoundedCornerShape(12.dp)),
+                    .background(Color(0xFF050506), RoundedCornerShape(6.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 if (selectedUri != null && selectedKind == "VIDEO") {
@@ -622,7 +616,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
             ) {
                 Box(
                     Modifier.width(42.dp).height(4.dp)
-                        .background(Accent.copy(alpha = 0.75f), RoundedCornerShape(50))
+                        .background(Muted.copy(alpha = 0.55f), RoundedCornerShape(50))
                 )
             }
             Spacer(Modifier.height(3.dp))
@@ -645,7 +639,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { player.seekTo((player.currentPosition - 5000L).coerceAtLeast(0L)) }, enabled = selectedUri != null) { Text("−5s", color = Muted) }
-                Button(
+                TextButton(
                     onClick = {
                         val index = tracks.indexOfFirst { it.id == selectedTrackId }
                         if (index >= 0 && durationMs > 0L) {
@@ -674,16 +668,14 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                         }
                     },
                     enabled = selectedUri != null && durationMs > 200L,
-                    colors = ButtonDefaults.buttonColors(containerColor = Panel2),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
-                ) { Text("SPLIT", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
-                OutlinedButton(
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp)
+                ) { Text("SPLIT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Medium) }
+                TextButton(
                     onClick = { previewQualityIndex = (previewQualityIndex + 1) % 4 },
                     enabled = selectedUri != null,
-                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 5.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.65f))
+                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 5.dp)
                 ) {
-                    Text(listOf("FULL", "1/2", "1/4", "1/8")[previewQualityIndex], color = Accent, fontSize = 9.sp)
+                    Text(listOf("FULL", "1/2", "1/4", "1/8")[previewQualityIndex], color = Muted, fontSize = 9.sp)
                 }
                 Button(
                     onClick = {
@@ -700,7 +692,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                 val currentTrack = tracks.firstOrNull { it.id == selectedTrackId }
                 if (currentTrack != null) {
                     Column(
-                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(10.dp),
+                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
