@@ -55,8 +55,23 @@ private val Panel2 = Color(0xFF1C2332)
 private val Accent = Color(0xFF9B78FF)
 private val Muted = Color(0xFF8992A6)
 
-private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f, val timelineStartMs: Long = 0L, val sourceDurationMs: Long = 0L)
+private data class RemapKeyframe(val timeMs: Long, val speed: Float)
 
+private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f, val timelineStartMs: Long = 0L, val sourceDurationMs: Long = 0L, val timeRemap: List<RemapKeyframe> = emptyList())
+
+
+private fun remapSpeedAt(keyframes: List<RemapKeyframe>, timeMs: Long): Float {
+    if (keyframes.isEmpty()) return 1f
+    val points = keyframes.sortedBy { it.timeMs }
+    if (timeMs <= points.first().timeMs) return points.first().speed
+    if (timeMs >= points.last().timeMs) return points.last().speed
+    val rightIndex = points.indexOfFirst { it.timeMs >= timeMs }.coerceAtLeast(1)
+    val left = points[rightIndex - 1]
+    val right = points[rightIndex]
+    val span = (right.timeMs - left.timeMs).coerceAtLeast(1L)
+    val fraction = (timeMs - left.timeMs).toFloat() / span.toFloat()
+    return (left.speed + (right.speed - left.speed) * fraction).coerceIn(0.25f, 2f)
+}
 
 private data class EffectDemo(val category: String, val name: String, val description: String, val tint: Color)
 private data class EmpurraProject(val number: Int, val name: String, val resolution: String, val quality: String, val fps: Int, val background: String = "Чёрный")
@@ -466,6 +481,13 @@ private fun EmpurraEditorScreen(projectTitle: String) {
         while (true) {
             if (player.isPlaying) {
                 val currentIndex = player.currentMediaItemIndex.coerceIn(0, (previewClips.size - 1).coerceAtLeast(0))
+                val activeClip = previewClips.getOrNull(currentIndex)
+                if (activeClip != null && activeClip.timeRemap.isNotEmpty()) {
+                    val mappedSpeed = remapSpeedAt(activeClip.timeRemap, player.currentPosition.coerceAtLeast(0L))
+                    if (kotlin.math.abs(player.playbackParameters.speed - mappedSpeed) > 0.015f) {
+                        player.setPlaybackSpeed(mappedSpeed)
+                    }
+                }
                 val elapsedBeforeCurrent = previewClips.take(currentIndex).sumOf { clip ->
                     clip.outMs?.let { (it - clip.inMs).coerceAtLeast(0L) } ?: 0L
                 }
@@ -762,10 +784,22 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                     Text("Затухание и аудиоключи добавим отдельным этапом.", color = Muted, fontSize = 8.sp)
                                 }
                                 "Время" -> {
+                                    val remapPoints = currentTrack.timeRemap.sortedBy { it.timeMs }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("СКОРОСТЬ / TIME REMAP", color = Muted, fontSize = 9.sp)
-                                        Spacer(Modifier.weight(1f))
-                                        Text("${"%.2f".format(currentTrack.speed)}×", color = Accent, fontSize = 10.sp)
+                                        Column(Modifier.weight(1f)) {
+                                            Text("TIME REMAP", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                            Text("Постоянная скорость: ${"%.2f".format(currentTrack.speed)}×", color = Accent, fontSize = 10.sp)
+                                        }
+                                        TextButton(onClick = {
+                                            saveHistory()
+                                            val sourcePosition = player.currentPosition.coerceAtLeast(0L)
+                                            val index = tracks.indexOfFirst { it.id == selectedTrackId }
+                                            if (index >= 0) {
+                                                val existing = tracks[index].timeRemap
+                                                val updated = (existing.filterNot { kotlin.math.abs(it.timeMs - sourcePosition) < 80L } + RemapKeyframe(sourcePosition, playbackSpeed)).sortedBy { it.timeMs }
+                                                tracks[index] = tracks[index].copy(timeRemap = updated)
+                                            }
+                                        }) { Text("＋ КЛЮЧ", color = Accent, fontSize = 9.sp) }
                                     }
                                     Slider(
                                         value = currentTrack.speed,
@@ -773,12 +807,39 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                             val index = tracks.indexOfFirst { it.id == selectedTrackId }
                                             if (index >= 0) tracks[index] = tracks[index].copy(speed = value)
                                             playbackSpeed = value
-                                            player.setPlaybackSpeed(value)
+                                            if (currentTrack.timeRemap.isEmpty()) player.setPlaybackSpeed(value)
                                         },
                                         valueRange = 0.25f..2f,
                                         colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent)
                                     )
-                                    Text("Сейчас доступна постоянная скорость клипа. График Time Remap с ключевыми точками ещё не подключён.", color = Muted, fontSize = 8.sp)
+                                    if (remapPoints.isEmpty()) {
+                                        Text("Перемести курсор воспроизведения и нажми «＋ КЛЮЧ», чтобы задать скорость в этой точке. Между ключами скорость меняется плавно.", color = Muted, fontSize = 8.sp)
+                                    } else {
+                                        remapPoints.forEach { point ->
+                                            Column(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 5.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text("%02d:%02d.%03d".format(point.timeMs / 60_000L, (point.timeMs / 1_000L) % 60L, point.timeMs % 1_000L), color = Color.White, fontSize = 9.sp)
+                                                    Spacer(Modifier.weight(1f))
+                                                    Text("${"%.2f".format(point.speed)}×", color = Accent, fontSize = 9.sp)
+                                                    TextButton(onClick = {
+                                                        saveHistory()
+                                                        val index = tracks.indexOfFirst { it.id == selectedTrackId }
+                                                        if (index >= 0) tracks[index] = tracks[index].copy(timeRemap = tracks[index].timeRemap.filterNot { it.timeMs == point.timeMs })
+                                                    }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("×", color = Muted) }
+                                                }
+                                                Slider(
+                                                    value = point.speed,
+                                                    onValueChange = { value ->
+                                                        val index = tracks.indexOfFirst { it.id == selectedTrackId }
+                                                        if (index >= 0) tracks[index] = tracks[index].copy(timeRemap = tracks[index].timeRemap.map { if (it.timeMs == point.timeMs) it.copy(speed = value) else it })
+                                                    },
+                                                    valueRange = 0.25f..2f,
+                                                    colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent)
+                                                )
+                                            }
+                                        }
+                                        Text("Ключевые точки управляют скоростью предпросмотра. Экспорт с Time Remap пока не подключён.", color = Muted, fontSize = 8.sp)
+                                    }
                                 }
                                 "Трансформация" -> {
                                     Text("Положение, масштаб, поворот и якорная точка", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
