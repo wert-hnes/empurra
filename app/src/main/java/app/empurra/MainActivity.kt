@@ -55,23 +55,8 @@ private val Panel2 = Color(0xFF1C2332)
 private val Accent = Color(0xFF9B78FF)
 private val Muted = Color(0xFF8992A6)
 
-private data class RemapKeyframe(val timeMs: Long, val speed: Float)
-
 private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f, val timelineStartMs: Long = 0L, val sourceDurationMs: Long = 0L, val timeRemap: List<RemapKeyframe> = emptyList())
 
-
-private fun remapSpeedAt(keyframes: List<RemapKeyframe>, timeMs: Long): Float {
-    if (keyframes.isEmpty()) return 1f
-    val points = keyframes.sortedBy { it.timeMs }
-    if (timeMs <= points.first().timeMs) return points.first().speed
-    if (timeMs >= points.last().timeMs) return points.last().speed
-    val rightIndex = points.indexOfFirst { it.timeMs >= timeMs }.coerceAtLeast(1)
-    val left = points[rightIndex - 1]
-    val right = points[rightIndex]
-    val span = (right.timeMs - left.timeMs).coerceAtLeast(1L)
-    val fraction = (timeMs - left.timeMs).toFloat() / span.toFloat()
-    return (left.speed + (right.speed - left.speed) * fraction).coerceIn(0.25f, 2f)
-}
 
 private data class EffectDemo(val category: String, val name: String, val description: String, val tint: Color)
 private data class EmpurraProject(val number: Int, val name: String, val resolution: String, val quality: String, val fps: Int, val background: String = "Чёрный")
@@ -348,6 +333,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
     var previewVolume by remember { mutableFloatStateOf(1f) }
     var showEffects by remember { mutableStateOf(false) }
     var layerPanelOpen by remember { mutableStateOf(true) }
+    var showGraphEditor by remember { mutableStateOf(false) }
     var layerSettingsTab by remember { mutableStateOf("Обзор") }
     var selectedEffectCategory by remember { mutableStateOf("BLUR") }
     var selectedEffectName by remember { mutableStateOf<String?>(null) }
@@ -549,6 +535,25 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                     TextButton(onClick = { if (!exportRunning) showExportDialog = false }) { Text("Закрыть", color = Muted) }
                 }
             )
+        }
+        if (showGraphEditor) {
+            val graphTrack = tracks.firstOrNull { it.id == selectedTrackId }
+            if (graphTrack != null) {
+                val graphDuration = graphTrack.sourceDurationMs.takeIf { it > 0L } ?: 5_000L
+                val graphInitial = graphTrack.timeRemap.ifEmpty {
+                    listOf(RemapKeyframe(0L, graphTrack.speed), RemapKeyframe(graphDuration, graphTrack.speed))
+                }
+                GraphEditorDialog(
+                    initialPoints = graphInitial,
+                    durationMs = graphDuration,
+                    onDismiss = { showGraphEditor = false },
+                    onApply = { updatedPoints ->
+                        saveHistory()
+                        val index = tracks.indexOfFirst { it.id == selectedTrackId }
+                        if (index >= 0) tracks[index] = tracks[index].copy(timeRemap = updatedPoints)
+                    }
+                )
+            }
         }
         Column(Modifier.fillMaxSize().background(Bg).padding(start = 7.dp, end = 7.dp, top = 3.dp, bottom = 3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -789,6 +794,9 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                         Column(Modifier.weight(1f)) {
                                             Text("TIME REMAP", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                             Text("Постоянная скорость: ${"%.2f".format(currentTrack.speed)}×", color = Accent, fontSize = 10.sp)
+                                        }
+                                        TextButton(onClick = { showGraphEditor = true }, contentPadding = PaddingValues(horizontal = 5.dp)) {
+                                            Text("GRAPH", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                         }
                                         TextButton(onClick = {
                                             saveHistory()
