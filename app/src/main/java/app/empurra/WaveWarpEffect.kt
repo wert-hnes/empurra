@@ -65,13 +65,21 @@ private class WaveWarpShaderProgram(
         program.setFloatUniform("uPinning", settings.pinning.ordinal.toFloat())
     }
 
-    override fun configure(inputWidth: Int, inputHeight: Int): Size = Size(inputWidth, inputHeight)
+    private var frameWidth = 1
+    private var frameHeight = 1
+
+    override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        frameWidth = inputWidth
+        frameHeight = inputHeight
+        return Size(inputWidth, inputHeight)
+    }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
             program.use()
             program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
             program.setFloatUniform("uTime", presentationTimeUs / 1_000_000f)
+            program.setFloatsUniform("uResolution", floatArrayOf(frameWidth.toFloat(), frameHeight.toFloat()))
             program.bindAttributesAndUniforms()
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         } catch (e: GlUtil.GlException) {
