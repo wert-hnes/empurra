@@ -46,7 +46,7 @@ fun WaveWarpDialog(
                         FilterChip(selected = settings.pinning == pin, onClick = { settings = settings.copy(pinning = pin) }, label = { Text(pin.label, fontSize = 9.sp) })
                     }
                 }
-                Text("Эффект применяется к выбранному видеоклипу при экспорте. Живой GPU-предпросмотр будет подключён отдельным этапом.", color = Color(0xFF9999A3), fontSize = 9.sp)
+                Text("Эффект отображается в предпросмотре и применяется при экспорте выбранного видеоклипа.", color = Color(0xFF9999A3), fontSize = 9.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) { Text("ОТМЕНА") }
                     TextButton(onClick = { onApply(settings) }) { Text("ПРИМЕНИТЬ", color = Color(0xFFAA91F5)) }
