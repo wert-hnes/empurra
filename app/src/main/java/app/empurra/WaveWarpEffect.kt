@@ -46,7 +46,7 @@ private class WaveWarpShaderProgram(
 
     init {
         try {
-            program = GlProgram(context, R.raw.vertex_shader_wave_warp, R.raw.fragment_shader_wave_warp)
+            program = GlProgram(context, "shaders/vertex_shader_wave_warp.glsl", "shaders/fragment_shader_wave_warp.glsl")
         } catch (e: IOException) {
             throw VideoFrameProcessingException(e)
         } catch (e: GlUtil.GlException) {
