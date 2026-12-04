@@ -851,9 +851,6 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${tracks.size} MEDIA CLIPS", color = Muted, fontSize = 9.sp)
-            }
             val layers = tracks.groupBy { it.layerId }.values.toList()
             val timelineDurationMs = tracks.maxOfOrNull { clip -> clip.timelineStartMs + (clip.sourceDurationMs.takeIf { it > 0L } ?: 5_000L) } ?: 0L
             val rulerStepMs = when {
@@ -967,83 +964,8 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                listOf("＋\\nСлой", "☷\\nЭффекты", "⌁\\nКривая", "◴\\nСкорость", "][\\nРазделить", "▤\\nУдалить", "•••\\nЕщё").forEachIndexed { index, action ->
-                    Column(
-                        Modifier.width(72.dp).height(57.dp)
-                            .background(Panel, RoundedCornerShape(9.dp))
-                            .clickable {
-                                when (index) {
-                                    0 -> importLauncher.launch(arrayOf("video/*", "audio/*"))
-                                    1 -> showEffects = true
-                                    4 -> {
-                                        val current = tracks.firstOrNull { it.id == selectedTrackId }
-                                        if (current != null && durationMs > 200L) {
-                                            val idx = tracks.indexOfFirst { it.id == selectedTrackId }
-                                            val splitAt = current.inMs + player.currentPosition
-                                            val endAt = current.outMs ?: (current.inMs + durationMs)
-                                            if (splitAt > current.inMs + 100L && splitAt < endAt - 100L) {
-                                                val firstDuration = (splitAt - current.inMs).coerceAtLeast(0L)
+            Spacer(Modifier.height(2.dp))
 
-                                                val secondDuration = (endAt - splitAt).coerceAtLeast(0L)
-
-                                                val first = current.copy(outMs = splitAt, sourceDurationMs = firstDuration)
-
-                                                val second = current.copy(id = nextId++, title = current.title + " • 2", inMs = splitAt, outMs = endAt, timelineStartMs = current.timelineStartMs + firstDuration, sourceDurationMs = secondDuration)
-                                                saveHistory()
-                                                tracks[idx] = first
-                                                tracks.add(idx + 1, second)
-                                                selectedTrackId = first.id
-                                                selectedUri = first.uri
-                                                selectedTitle = first.title
-                                                selectedKind = first.kind
-                                                playbackSpeed = first.speed
-                                                previewVolume = first.volume
-                                                loadLayerPreview(first.layerId, first.id)
-                                            }
-                                        }
-                                    }
-                                    5 -> if (selectedTrackId != -1) {
-                                        val removedLayerId = tracks.firstOrNull { it.id == selectedTrackId }?.layerId
-                                        saveHistory()
-                                        tracks.removeAll { it.id == selectedTrackId }
-                                        if (removedLayerId != null && tracks.any { it.layerId == removedLayerId }) {
-                                            val remaining = tracks.first { it.layerId == removedLayerId }
-                                            selectedTrackId = remaining.id
-                                            selectedUri = remaining.uri
-                                            selectedTitle = remaining.title
-                                            selectedKind = remaining.kind
-                                            loadLayerPreview(remaining.layerId, remaining.id)
-                                        } else {
-                                            previewClips = emptyList()
-                                            player.stop()
-                                        player.clearMediaItems()
-                                        selectedTrackId = -1
-                                        selectedUri = null
-                                        selectedTitle = "No media imported"
-                                        durationMs = 0L
-                                        playheadMs = 0L
-                                        }
-                                    }
-                                }
-                            },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(action.substringBefore("\\n"), color = Accent, fontSize = 17.sp)
-                        Text(action.substringAfter("\\n"), color = Color.White, fontSize = 9.sp, lineHeight = 10.sp)
-                    }
-                }
-            }
-            Spacer(Modifier.height(3.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("PROJECT • $projectTitle", color = Muted, fontSize = 8.sp)
-                Text("MOBILE EDITOR", color = Color(0xFF55C6A0), fontSize = 8.sp)
-            }
         }
     }
 }
