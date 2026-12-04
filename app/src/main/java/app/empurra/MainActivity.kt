@@ -17,6 +17,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -316,6 +317,7 @@ private fun EmpurraEditor() {
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun EmpurraEditorScreen(projectTitle: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
