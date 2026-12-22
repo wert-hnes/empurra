@@ -787,6 +787,13 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                                 .clickable {
                                                     selectedEffectName = demo.name
                                                     if (demo.name == "Wave Warp") showWaveWarpDialog = true
+                                                    if (demo.name == "Invert") {
+                                                        val index = tracks.indexOfFirst { it.id == selectedTrackId }
+                                                        if (index >= 0 && tracks[index].invertAmount <= 0.001f) {
+                                                            saveHistory()
+                                                            tracks[index] = tracks[index].copy(invertAmount = 1f)
+                                                        }
+                                                    }
                                                 }.padding(9.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
