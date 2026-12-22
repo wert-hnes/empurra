@@ -41,14 +41,19 @@ private class GaussianBlurShaderProgram(
         program.setFloatUniform("uRadiusPx", radiusPx.coerceIn(0f, 80f))
     }
 
+    private var frameWidth = 1
+    private var frameHeight = 1
+
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
-        program.setFloatsUniform("uResolution", floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
+        frameWidth = inputWidth
+        frameHeight = inputHeight
         return Size(inputWidth, inputHeight)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
             program.use()
+            program.setFloatsUniform("uResolution", floatArrayOf(frameWidth.toFloat(), frameHeight.toFloat()))
             program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
             program.bindAttributesAndUniforms()
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
