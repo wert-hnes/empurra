@@ -56,7 +56,7 @@ private val Panel2 = Color(0xFF202024)
 private val Accent = Color(0xFFAA91F5)
 private val Muted = Color(0xFF85858F)
 
-private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f, val timelineStartMs: Long = 0L, val sourceDurationMs: Long = 0L, val timeRemap: List<RemapKeyframe> = emptyList(), val waveWarp: WaveWarpSettings = WaveWarpSettings(), val invertAmount: Float = 0f, val exposureEv: Float = 0f, val blurRadiusPx: Float = 0f)
+private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f, val timelineStartMs: Long = 0L, val sourceDurationMs: Long = 0L, val timeRemap: List<RemapKeyframe> = emptyList(), val waveWarp: WaveWarpSettings = WaveWarpSettings(), val invertAmount: Float = 0f, val exposureEv: Float = 0f, val blurRadiusPx: Float = 0f, val timeSliceOffsetPx: Float = 0f, val timeSliceCount: Int = 12)
 
 
 private data class EffectDemo(val category: String, val name: String, val description: String, val tint: Color)
@@ -72,7 +72,7 @@ private val effectDemos = listOf(
     EffectDemo("3D", "3D Parallax", "Separates a scene into depth layers.", Color(0xFF76A9FF)),
     EffectDemo("TIME", "Time Echo", "Shows temporal trails from earlier frames.", Color(0xFFB58BFF)),
     EffectDemo("MUSIC", "Beat Pulse", "Pulses a parameter in rhythm with audio.", Color(0xFFEB82C5)),
-    EffectDemo("PLUGINS", "Time Slice", "Offsets horizontal image slices over time.", Color(0xFF78D5A8)),
+    EffectDemo("TIME", "Time Slice", "Offsets horizontal image slices over time.", Color(0xFF78D5A8)),
     EffectDemo("COLOR & LIGHT", "Gradient Map", "Maps image luminance to a customizable color gradient.", Color(0xFFB8C0D4)),
     EffectDemo("PREVIEW", "Safe Guides", "Displays framing and alignment guides.", Color(0xFF8CC7F0)),
     EffectDemo("FREQUENT", "Deep Glow", "Quick access to a frequently used effect.", Color(0xFFFFD98A))
@@ -436,12 +436,13 @@ private fun EmpurraEditorScreen(projectTitle: String) {
         onDispose { player.release() }
     }
 
-    LaunchedEffect(selectedTrackId, tracks.firstOrNull { it.id == selectedTrackId }?.waveWarp, tracks.firstOrNull { it.id == selectedTrackId }?.invertAmount, tracks.firstOrNull { it.id == selectedTrackId }?.exposureEv, tracks.firstOrNull { it.id == selectedTrackId }?.blurRadiusPx) {
+    LaunchedEffect(selectedTrackId, tracks.firstOrNull { it.id == selectedTrackId }?.waveWarp, tracks.firstOrNull { it.id == selectedTrackId }?.invertAmount, tracks.firstOrNull { it.id == selectedTrackId }?.exposureEv, tracks.firstOrNull { it.id == selectedTrackId }?.blurRadiusPx, tracks.firstOrNull { it.id == selectedTrackId }?.timeSliceOffsetPx, tracks.firstOrNull { it.id == selectedTrackId }?.timeSliceCount) {
         val active = tracks.firstOrNull { it.id == selectedTrackId }
         val videoEffects = if (active != null && active.kind == "VIDEO") {
             buildList {
                 if (active.waveWarp.enabled) add(WaveWarpEffect(active.waveWarp))
                 if (active.blurRadiusPx > 0.1f) add(GaussianBlurEffect(active.blurRadiusPx))
+                if (active.timeSliceOffsetPx > 0.1f) add(TimeSliceEffect(active.timeSliceOffsetPx, active.timeSliceCount))
                 if (active.invertAmount > 0.001f || kotlin.math.abs(active.exposureEv) > 0.001f) add(ColorGradeEffect(ColorGradeSettings(active.invertAmount, active.exposureEv)))
             }
         } else emptyList()
@@ -518,6 +519,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                 val exportEffects = buildList<androidx.media3.effect.GlEffect> {
                                     if (track.waveWarp.enabled) add(WaveWarpEffect(track.waveWarp))
                                     if (track.blurRadiusPx > 0.1f) add(GaussianBlurEffect(track.blurRadiusPx))
+                                    if (track.timeSliceOffsetPx > 0.1f) add(TimeSliceEffect(track.timeSliceOffsetPx, track.timeSliceCount))
                                     if (track.invertAmount > 0.001f || kotlin.math.abs(track.exposureEv) > 0.001f) add(ColorGradeEffect(ColorGradeSettings(track.invertAmount, track.exposureEv)))
                                 }
                                 val edited = EditedMediaItem.Builder(buildMediaItem(track))
@@ -806,6 +808,18 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                             Text(if (selectedEffectName == demo.name) "ВЫБРАН" else "＋", color = Accent, fontSize = 10.sp)
                                         }
                                     }
+                                    if (selectedEffectName == "Time Slice") {
+                                        Text("SLICE OFFSET • ${"%.0f".format(currentTrack.timeSliceOffsetPx)} px", color = Muted, fontSize = 8.sp)
+                                        Slider(value = currentTrack.timeSliceOffsetPx, onValueChange = { value ->
+                                            val index = tracks.indexOfFirst { it.id == selectedTrackId }
+                                            if (index >= 0) tracks[index] = tracks[index].copy(timeSliceOffsetPx = value)
+                                        }, valueRange = 0f..240f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent))
+                                        Text("SLICES • ${currentTrack.timeSliceCount}", color = Muted, fontSize = 8.sp)
+                                        Slider(value = currentTrack.timeSliceCount.toFloat(), onValueChange = { value ->
+                                            val index = tracks.indexOfFirst { it.id == selectedTrackId }
+                                            if (index >= 0) tracks[index] = tracks[index].copy(timeSliceCount = value.toInt().coerceIn(2, 80))
+                                        }, valueRange = 2f..80f, steps = 77, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent))
+                                    }
                                     if (selectedEffectName == "Gaussian Blur") {
                                         Text("BLUR RADIUS • ${"%.1f".format(currentTrack.blurRadiusPx)} px", color = Muted, fontSize = 8.sp)
                                         Slider(value = currentTrack.blurRadiusPx, onValueChange = { value ->
@@ -827,7 +841,7 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                             if (index >= 0) tracks[index] = tracks[index].copy(exposureEv = value)
                                         }, valueRange = -3f..3f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent))
                                     }
-                                    Text("Gaussian Blur, Wave Warp, Invert и Exposure применяются к выбранному видео в предпросмотре и экспорте.", color = Muted, fontSize = 8.sp)
+                                    Text("Gaussian Blur, Wave Warp, Time Slice, Invert и Exposure применяются к выбранному видео в предпросмотре и экспорте.", color = Muted, fontSize = 8.sp)
                                 }
                                 "Звук" -> {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
