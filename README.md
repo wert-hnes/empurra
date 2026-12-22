@@ -21,3 +21,8 @@ EMPURRA is an early Android editor foundation written in Kotlin and Jetpack Comp
 This is a project scaffold, not yet a complete editor. The preview is a placeholder;
 media import, decoding, compositing, waveform rendering, exact Bezier time inversion,
 effect rendering, audio mixing, and export pipeline are planned next milestones.
+
+
+## Editor core
+
+The Android editor now includes a shared typed project model for media, text, audio, null, adjustment, camera and particle layers; animated transform channels; hold, linear and cubic-Bezier interpolation; an effect definition catalog; and project validation. The core is in `app/src/main/java/app/empurra/EditorCore.kt`.
