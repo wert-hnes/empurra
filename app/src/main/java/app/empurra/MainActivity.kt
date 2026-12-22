@@ -56,7 +56,7 @@ private val Panel2 = Color(0xFF202024)
 private val Accent = Color(0xFFAA91F5)
 private val Muted = Color(0xFF85858F)
 
-private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f, val timelineStartMs: Long = 0L, val sourceDurationMs: Long = 0L, val timeRemap: List<RemapKeyframe> = emptyList(), val waveWarp: WaveWarpSettings = WaveWarpSettings())
+private data class ClipTrack(val id: Int, val title: String, val kind: String, val uri: Uri, val color: Color, val inMs: Long = 0L, val outMs: Long? = null, val layerId: Int = id, val speed: Float = 1f, val volume: Float = 1f, val timelineStartMs: Long = 0L, val sourceDurationMs: Long = 0L, val timeRemap: List<RemapKeyframe> = emptyList(), val waveWarp: WaveWarpSettings = WaveWarpSettings(), val invertAmount: Float = 0f, val exposureEv: Float = 0f)
 
 
 private data class EffectDemo(val category: String, val name: String, val description: String, val tint: Color)
@@ -436,10 +436,13 @@ private fun EmpurraEditorScreen(projectTitle: String) {
         onDispose { player.release() }
     }
 
-    LaunchedEffect(selectedTrackId, tracks.firstOrNull { it.id == selectedTrackId }?.waveWarp) {
+    LaunchedEffect(selectedTrackId, tracks.firstOrNull { it.id == selectedTrackId }?.waveWarp, tracks.firstOrNull { it.id == selectedTrackId }?.invertAmount, tracks.firstOrNull { it.id == selectedTrackId }?.exposureEv) {
         val active = tracks.firstOrNull { it.id == selectedTrackId }
-        val videoEffects = if (active != null && active.kind == "VIDEO" && active.waveWarp.enabled) {
-            listOf(WaveWarpEffect(active.waveWarp))
+        val videoEffects = if (active != null && active.kind == "VIDEO") {
+            buildList {
+                if (active.waveWarp.enabled) add(WaveWarpEffect(active.waveWarp))
+                if (active.invertAmount > 0.001f || kotlin.math.abs(active.exposureEv) > 0.001f) add(ColorGradeEffect(ColorGradeSettings(active.invertAmount, active.exposureEv)))
+            }
         } else emptyList()
         player.setVideoEffects(videoEffects)
     }
@@ -511,8 +514,12 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                 exportRunning = true
                                 exportStatus = "Подготовка видео…"
                                 val output = File(context.cacheDir, "empurra_render_${System.currentTimeMillis()}.mp4")
+                                val exportEffects = buildList<androidx.media3.effect.GlEffect> {
+                                    if (track.waveWarp.enabled) add(WaveWarpEffect(track.waveWarp))
+                                    if (track.invertAmount > 0.001f || kotlin.math.abs(track.exposureEv) > 0.001f) add(ColorGradeEffect(ColorGradeSettings(track.invertAmount, track.exposureEv)))
+                                }
                                 val edited = EditedMediaItem.Builder(buildMediaItem(track))
-                                    .setEffects(androidx.media3.transformer.Effects(emptyList(), if (track.waveWarp.enabled) listOf(WaveWarpEffect(track.waveWarp)) else emptyList()))
+                                    .setEffects(androidx.media3.transformer.Effects(emptyList(), exportEffects))
                                     .build()
                                 val renderer = Transformer.Builder(context).addListener(object : Transformer.Listener {
                                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
@@ -790,7 +797,21 @@ private fun EmpurraEditorScreen(projectTitle: String) {
                                             Text(if (selectedEffectName == demo.name) "ВЫБРАН" else "＋", color = Accent, fontSize = 10.sp)
                                         }
                                     }
-                                    Text("Wave Warp обрабатывает выбранный видеоклип при экспорте. Остальные эффекты пока находятся в каталоге.", color = Muted, fontSize = 8.sp)
+                                    if (selectedEffectName == "Invert") {
+                                        Text("INVERT AMOUNT • ${"%.0f".format(currentTrack.invertAmount * 100f)}%", color = Muted, fontSize = 8.sp)
+                                        Slider(value = currentTrack.invertAmount, onValueChange = { value ->
+                                            val index = tracks.indexOfFirst { it.id == selectedTrackId }
+                                            if (index >= 0) tracks[index] = tracks[index].copy(invertAmount = value)
+                                        }, valueRange = 0f..1f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent))
+                                    }
+                                    if (selectedEffectName == "Exposure") {
+                                        Text("EXPOSURE • ${"%+.2f".format(currentTrack.exposureEv)} EV", color = Muted, fontSize = 8.sp)
+                                        Slider(value = currentTrack.exposureEv, onValueChange = { value ->
+                                            val index = tracks.indexOfFirst { it.id == selectedTrackId }
+                                            if (index >= 0) tracks[index] = tracks[index].copy(exposureEv = value)
+                                        }, valueRange = -3f..3f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent))
+                                    }
+                                    Text("Wave Warp, Invert и Exposure применяются к выбранному видео в предпросмотре и экспорте.", color = Muted, fontSize = 8.sp)
                                 }
                                 "Звук" -> {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
