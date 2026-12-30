@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "feature": "EMPURRA EVOLUTION",
+  "mode": "automatic_analysis_and_experiments",
+  "scope": ["intelligence", "memory", "code", "interface", "features"],
+  "candidate_branch_prefix": "evolution/candidate-",
+  "require_owner_approval_for_install": true,
+  "allow_direct_push_to_main": false,
+  "allow_auto_merge": false,
+  "allow_auto_release": false,
+  "allow_auto_install": false,
+  "allow_self_change_of_policy": false,
+  "run_candidates_without_production_secrets": true,
+  "require_tests": true,
+  "require_baseline_comparison": true,
+  "on_failed_tests": "discard_candidate",
+  "on_inconclusive_tests": "do_not_promote",
+  "sensitive_change_areas_require_manual_review": [
+    "authentication",
+    "permissions",
+    "privacy",
+    "data_retention",
+    "safety",
+    "credentials",
+    "update_mechanism",
+    "approval_gates"
+  ],
+  "telemetry": {
+    "default": "off",
+    "minimize_data": true,
+    "never_store_api_keys": true,
+    "never_store_raw_private_conversations_by_default": true
+  }
+}
