@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate evolution safety policy
+        run: python3 EMPURRA_AI/scripts/validate_evolution_policy.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
