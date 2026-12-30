@@ -1,0 +1,33 @@
+name: Build EMPURRA AI APK
+
+on:
+  push:
+    branches: [empurra-ai-0.1-alpha]
+    paths:
+      - "EMPURRA_AI/**"
+      - ".github/workflows/empurra-ai.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build debug APK
+        run: gradle -p EMPURRA_AI :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EMPURRA-AI-0.1-alpha-APK
+          path: EMPURRA_AI/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
